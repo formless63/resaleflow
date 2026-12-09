@@ -1,3 +1,5 @@
+import { spawn } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { constants } from "node:fs";
 import { open } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
@@ -52,6 +54,8 @@ const help = {
 		upload:
 			"upload <batch-id> <file> [group] | derivative: supply original-id and recipe.json after group",
 		download: "download <asset-id> <new-output-file>",
+		image: "image <operator> [arguments] (local Python toolbox, no credentials)",
+		"image-tools": "image-tools [list | doctor | describe <operator> | smoke]",
 		"package-export":
 			"package-export <proposal-id> <approved-revision> <new-output.zip>",
 		"package-validate": "package-validate <listing.zip|listing.json>",
@@ -331,7 +335,7 @@ async function run(): Promise<unknown> {
 				version: 1,
 				tools,
 				functions: help.commands,
-				localTools: "./scripts/resaleflow-tools list",
+				localTools: "bun run resaleflow image-tools list",
 				openapi: "/api/openapi.json",
 			};
 		}
@@ -493,7 +497,17 @@ async function run(): Promise<unknown> {
 	}
 }
 try {
-	process.stdout.write(`${JSON.stringify(await run(), null, 2)}\n`);
+	if (command === "image" || command === "image-tools") {
+		const path = fileURLToPath(new URL("./resaleflow-tools", import.meta.url));
+		const toolboxArgs = command === "image" ? ["image", ...args] : args.length ? args : ["list"];
+		process.exitCode = await new Promise<number>((resolve, reject) => {
+			const job = spawn(path, toolboxArgs, { stdio: "inherit" });
+			job.once("error", reject);
+			job.once("close", (code, signal) => resolve(code ?? (signal === "SIGINT" ? 130 : 4)));
+		});
+	} else {
+		process.stdout.write(`${JSON.stringify(await run(), null, 2)}\n`);
+	}
 } catch (error) {
 	const expected = error instanceof CliError;
 	const validation = error instanceof z.ZodError;

@@ -8,7 +8,7 @@ Planning baseline `6a22d7658887b8fd9c238123306e8783eac5da877d9729be2fca30c36d180
 | B. Intake and requests | File/drop/folder selection, group hints, notes and URLs, private content-hash storage, contact previews and lazy PDF.js canvas viewing, named human/agent requests, lease and checkpoint mechanics, review and revision requests. | Large-file resumable ingest, retention/orphan reconciliation and dedicated notifications. |
 | C. Acquisition and working items | Real PDF/text/tabular/EML and optional OCR fixtures, reviewed invoice JSON, exact allocation and reconciliation, immutable sources, linked line assignments and revisioned corrections. | More supplier templates, purpose-built split/merge actions and applied receipt evidence records. |
 | D. Identification and research | Barcodes and OCR via local tools, explicit product IDs, native Netlibs packet/result import, partial results, offline product extraction, exact comparable summaries, optional eBay asking CLI. | Live credentials qualification, authorized sold source, richer match review and authorized browser/search configuration. |
-| E. Images | Browser contact previews, source-linked derivative upload, listing order and source/rights metadata. Toolbox executes crop, rotation, resize, perspective, exposure, contact sheets, barcode, diagnostics, duplicate signals and a user-supplied mask. | Interactive crop/compare canvas, HEIC rendering, reusable stored stock library and any reviewed model-based background removal. |
+| E. Images | Authenticated [photo studio](RESALEFLOW-PHOTOGRAPHY.md), HEIC/AVIF/TIFF decoding, shared v1/v2 recipes, prompted GrabCut, optional tested BiRefNet, exact derivative saves, hero ordering and [stock rights review](RESALEFLOW-STOCK-MEDIA.md). | Full photo-set review, durable jobs, GPU/alternate model qualification and richer handling of reflective and transparent subjects. |
 | F. Proposals | Proposal editing, readiness blockers, human approval of exact item/proposal revisions, revision history, exact interactive estimate and scenario calculator. | Bulk review and persisted, versioned economics assumptions per proposal. |
 | G. Package and delivery | JSON/ZIP export and validation, invariant media hashes and acquisition provenance. Optional durable Loxep delivery, human confirmation, stable idempotency, manual retry and recorded receipts, tested synthetically. | Loxep receiver, staged media and inventory mapping, callbacks, exact integration and worker retry scheduling. |
 | H. Verification | Clean/migrated PostgreSQL, actual Chromium, protected CLI and API, production build, Docker browser CI, synthetic receipt replay and tooling smoke tests. | Full physical-device checks and workflow performance under sustained data volume. |
@@ -29,6 +29,12 @@ Planning baseline `6a22d7658887b8fd9c238123306e8783eac5da877d9729be2fca30c36d180
 - The offline toolbox passed all seven smoke groups with task-local OCR, including real raster PDF and product label OCR. The offline path without optional OCR passed six groups.
 - Current patched application pins are `esbuild@0.28.2`, `fflate@0.8.3`, `source-map-js@1.3.0` and `ws@8.23.0`. The production dependency audit reported zero findings after pinning. The old constraints came from starter transitive dependencies. [esbuild advisory](https://github.com/advisories/GHSA-67mh-4wv8-2f99) · [fflate advisory](https://github.com/advisories/GHSA-px8p-9vwx-vf98) · [source-map-js advisory](https://github.com/advisories/GHSA-68fv-2mgg-jv7q) · [ws advisory](https://github.com/advisories/GHSA-37g9-w4hg-h9qr)
 
+## Photography checkpoint
+
+- The shared browser and CLI rendering path passed plain-HTTP Chromium with the synthetic HEIC original. The journey exercised rectangle-guided masks, undo/redo, exact preview-to-CLI and storage SHA-256 matches, replayed Save, bounded concurrency, cross-organization and cross-origin denial, mobile comparison, and reopening the saved recipe.
+- The mixed intake browser test changes an approved image set and checks that the new revision has no export. The historical approved ZIP retains its earlier image and hash. The stock browser and PostgreSQL fixtures cover rights and variant checks, the inherited source status of a derivative, and immutable earlier approvals.
+- The optional local model passed real CPU inference on six synthetic materials and shape cases. It often filled openings and could not recover partial transparency. The measurements, exact weight pin and missing GPU qualification are in [Local background masks](RESALEFLOW-SEGMENTATION.md).
+
 ## Acceptance coverage
 
 | Scenario | Verified path | Remaining coverage |
@@ -44,9 +50,9 @@ Planning baseline `6a22d7658887b8fd9c238123306e8783eac5da877d9729be2fca30c36d180
 
 1. Review draft PR CI and keep additive migrations frozen. Exercise backed-up private assets and database together in a restore rehearsal.
 2. Add inbox re-grouping and an item/line split-and-merge transaction, then richer acquisition and inspection evidence. Keep corrections revisioned.
-3. Add native authenticated image comparison, staged thumbnail generation and accessibility/keyboard checks in the existing workbench. Use [toolbox output](RESALEFLOW-TOOLS.md) for validated derivation and never obscure defects.
+3. Extend the qualifying [photo studio](RESALEFLOW-PHOTOGRAPHY.md) with durable isolated render jobs, batch review, and a second verified segmentation and matting candidate. Expand real-camera and physical-device checks.
 4. Implement the [Loxep receiver contract](RESALEFLOW-LOXEP.md) in Loxep in its own reviewed task. Qualify staged media, conflict handling, inventory reconciliation and callbacks synthetically before any real account connection.
 5. Add workbench-native search/index projections, durable notifications and deterministic retry jobs. Qualify an authorized completed-sale source before expanding valuation.
-6. Keep the optional toolbox local unless distribution and execution isolation have been reviewed. Evaluate wider invoice2data supplier coverage, Docling, PaddleOCR, rembg models, Crawl4AI and SearXNG. No live marketplace activity has been exercised.
+6. Keep the optional toolbox local unless distribution and execution isolation have been reviewed. Evaluate wider invoice2data supplier coverage, Docling, PaddleOCR, more weight-licensed segmentation models, Crawl4AI and SearXNG. No live marketplace activity has been exercised.
 
 For software work, start with [repository guidance](../AGENTS.md), run profile checks and use a disposable database. For inventory work, start with `bun run resaleflow pending` and the ResaleFlow handoff skill. Application work and inventory records use separate workflows.

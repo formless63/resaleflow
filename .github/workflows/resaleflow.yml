@@ -84,8 +84,32 @@ jobs:
         env:
           PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ runner.temp }}/resaleflow-browser.json
         run: |
-          bun run test:e2e e2e/resaleflow.e2e.ts --workers=1 --reporter=dot,json
+          bun run test:e2e e2e/resaleflow.e2e.ts e2e/stock-media.e2e.ts --workers=1 --reporter=dot,json
           jq -e '.stats.expected > 0 and .stats.skipped == 0 and .stats.unexpected == 0' "$PLAYWRIGHT_JSON_OUTPUT_NAME"
+      - name: Verify optional offline image toolbox and HEIC studio
+        env:
+          APP_BASE_URL: http://127.0.0.1:3136
+          E2E_BASE_URL: http://127.0.0.1:3136
+          DATABASE_URL: postgresql://resaleflow_fixture:local-ci-fixture-only@127.0.0.1:5432/resaleflow_fixture
+          SMTP_HOST: 127.0.0.1
+          STORAGE_ENDPOINT: http://127.0.0.1:9000
+          RESALEFLOW_FIXTURE_STUDIO: "1"
+          PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ runner.temp }}/resaleflow-studio.json
+        run: |
+          python3 -m venv "$RUNNER_TEMP/resaleflow-uv"
+          "$RUNNER_TEMP/resaleflow-uv/bin/pip" install 'uv==0.13.0'
+          "$RUNNER_TEMP/resaleflow-uv/bin/uv" sync --locked --python 3.12 --project tools/resaleflow-tools
+          ./scripts/resaleflow-tools smoke
+          export RESALEFLOW_IMAGE_TOOLBOX="$PWD/scripts/resaleflow-tools"
+          node node_modules/vite/bin/vite.js dev --host 127.0.0.1 --port 3136 --strictPort >"$RUNNER_TEMP/studio-vite.log" 2>&1 &
+          studio_pid=$!
+          trap 'kill "$studio_pid" 2>/dev/null || true' EXIT
+          if ! curl --fail --silent --show-error --retry 20 --retry-connrefused --retry-delay 1 http://127.0.0.1:3136/api/health; then
+            cat "$RUNNER_TEMP/studio-vite.log"
+            exit 1
+          fi
+          bun run test:e2e e2e/resaleflow-studio.e2e.ts --workers=1 --reporter=dot,json
+          jq -e '.stats.expected == 1 and .stats.skipped == 0 and .stats.unexpected == 0' "$PLAYWRIGHT_JSON_OUTPUT_NAME"
       - name: Show fixture diagnostics
         if: failure()
         run: |

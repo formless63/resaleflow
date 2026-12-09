@@ -170,7 +170,7 @@ export const workbenchOperations: ApiOperation[] = [
 		tags: tag,
 		machineAuth: true,
 		description:
-			"Upload file bytes (up to 16 MiB). Derivatives require both originalId and recipe.",
+			"Upload file bytes (up to 16 MiB). Derivatives require both originalId and a source-bound recipe (version 1 or 2).",
 		permissions: { resaleflow: ["write"] },
 		queryParams: assetUploadQuery,
 		binaryBody: true,

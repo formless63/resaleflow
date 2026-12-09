@@ -3,7 +3,7 @@
 import json
 import re
 
-from common import InvalidInput
+from common import InvalidInput, receipt
 
 MAX_RECIPE_BYTES = 128 * 1024
 HEX_COLOR = re.compile(r"#[0-9a-fA-F]{6}")
@@ -266,3 +266,11 @@ def validate_v2(recipe):
                 )
     if "maskCorrections" in recipe:
         validate_corrections(recipe["maskCorrections"])
+
+
+def recipe_digest(recipe):
+    """Hash the validated JSON object with sorted keys and no insignificant whitespace."""
+    encoded = json.dumps(
+        recipe, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False
+    ).encode("ascii")
+    return receipt(encoded)["sha256"]

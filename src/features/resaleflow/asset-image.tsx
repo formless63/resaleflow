@@ -6,10 +6,12 @@ export function AssetImage({
 	src,
 	alt,
 	className,
+	draggable,
 }: {
 	src: string;
 	alt: string;
 	className: string;
+	draggable?: boolean;
 }) {
 	const [fallback, setFallback] = useState<string>();
 	const [failed, setFailed] = useState(false);
@@ -59,6 +61,7 @@ export function AssetImage({
 			alt={alt}
 			className={className}
 			loading="lazy"
+			draggable={draggable}
 			onError={() => void loadFallback()}
 		/>
 	);

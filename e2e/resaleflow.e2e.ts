@@ -569,7 +569,7 @@ test("mixed intake, two-session handoff, exact human approval and portable ZIP",
 			action: "proposals.revise",
 			id: proposalId,
 			expectedRevision: 1,
-			proposal: { ...proposal, price: "135.00" },
+			proposal: { ...proposal, price: "135.00", images: [{ assetId: photo.id, kind: "actual", rights: "operator-owned" }] },
 		});
 		expect(
 			(
@@ -586,6 +586,7 @@ test("mixed intake, two-session handoff, exact human approval and portable ZIP",
 			revision: 1,
 		});
 		expect(frozen.listing.price).toBe("129.00");
+		expect(frozen.listing.images[0].assetId).toBe(derivative.id);
 		if (process.env.RESALEFLOW_FIXTURE_SCREENSHOTS) {
 			await page.goto(
 				`/app/workbench/inbox?org=${organizationId}&id=${batchId}`,

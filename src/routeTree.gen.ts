@@ -37,6 +37,7 @@ import { Route as DocsApiRouteImport } from './routes/docs.api'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiFilesSplatRouteImport } from './routes/api/files/$'
 import { Route as ApiOpsSummaryRouteImport } from './routes/api/ops/summary'
+import { Route as ApiResaleflowImageStudioRouteImport } from './routes/api/resaleflow.image-studio'
 import { Route as ApiV1ProjectsRouteImport } from './routes/api/v1/projects'
 import { Route as AppWorkbenchViewRouteImport } from './routes/app.workbench.$view'
 import { Route as ApiIntegrationsInvoiceNinjaActionRouteImport } from './routes/api/integrations/invoice-ninja/$action'
@@ -191,6 +192,12 @@ const ApiOpsSummaryRoute = ApiOpsSummaryRouteImport.update({
   path: '/api/ops/summary',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiResaleflowImageStudioRoute =
+  ApiResaleflowImageStudioRouteImport.update({
+    id: '/api/resaleflow/image-studio',
+    path: '/api/resaleflow/image-studio',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiV1ProjectsRoute = ApiV1ProjectsRouteImport.update({
   id: '/api/v1/projects',
   path: '/api/v1/projects',
@@ -294,6 +301,7 @@ export interface FileRoutesByFullPath {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/files/$': typeof ApiFilesSplatRoute
   '/api/ops/summary': typeof ApiOpsSummaryRoute
+  '/api/resaleflow/image-studio': typeof ApiResaleflowImageStudioRoute
   '/api/v1/projects': typeof ApiV1ProjectsRoute
   '/app/workbench/$view': typeof AppWorkbenchViewRoute
   '/api/integrations/invoice-ninja/$action': typeof ApiIntegrationsInvoiceNinjaActionRoute
@@ -336,6 +344,7 @@ export interface FileRoutesByTo {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/files/$': typeof ApiFilesSplatRoute
   '/api/ops/summary': typeof ApiOpsSummaryRoute
+  '/api/resaleflow/image-studio': typeof ApiResaleflowImageStudioRoute
   '/api/v1/projects': typeof ApiV1ProjectsRoute
   '/app/workbench/$view': typeof AppWorkbenchViewRoute
   '/api/integrations/invoice-ninja/$action': typeof ApiIntegrationsInvoiceNinjaActionRoute
@@ -380,6 +389,7 @@ export interface FileRoutesById {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/files/$': typeof ApiFilesSplatRoute
   '/api/ops/summary': typeof ApiOpsSummaryRoute
+  '/api/resaleflow/image-studio': typeof ApiResaleflowImageStudioRoute
   '/api/v1/projects': typeof ApiV1ProjectsRoute
   '/app/workbench/$view': typeof AppWorkbenchViewRoute
   '/api/integrations/invoice-ninja/$action': typeof ApiIntegrationsInvoiceNinjaActionRoute
@@ -425,6 +435,7 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/api/files/$'
     | '/api/ops/summary'
+    | '/api/resaleflow/image-studio'
     | '/api/v1/projects'
     | '/app/workbench/$view'
     | '/api/integrations/invoice-ninja/$action'
@@ -467,6 +478,7 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/api/files/$'
     | '/api/ops/summary'
+    | '/api/resaleflow/image-studio'
     | '/api/v1/projects'
     | '/app/workbench/$view'
     | '/api/integrations/invoice-ninja/$action'
@@ -510,6 +522,7 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/api/files/$'
     | '/api/ops/summary'
+    | '/api/resaleflow/image-studio'
     | '/api/v1/projects'
     | '/app/workbench/$view'
     | '/api/integrations/invoice-ninja/$action'
@@ -543,6 +556,7 @@ export interface RootRouteChildren {
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiFilesSplatRoute: typeof ApiFilesSplatRoute
   ApiOpsSummaryRoute: typeof ApiOpsSummaryRoute
+  ApiResaleflowImageStudioRoute: typeof ApiResaleflowImageStudioRoute
   ApiV1ProjectsRoute: typeof ApiV1ProjectsRoute
   ApiIntegrationsInvoiceNinjaActionRoute: typeof ApiIntegrationsInvoiceNinjaActionRoute
   ApiIntegrationsMedusaSplatRoute: typeof ApiIntegrationsMedusaSplatRoute
@@ -755,6 +769,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiOpsSummaryRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/resaleflow/image-studio': {
+      id: '/api/resaleflow/image-studio'
+      path: '/api/resaleflow/image-studio'
+      fullPath: '/api/resaleflow/image-studio'
+      preLoaderRoute: typeof ApiResaleflowImageStudioRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/v1/projects': {
       id: '/api/v1/projects'
       path: '/api/v1/projects'
@@ -899,6 +920,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiFilesSplatRoute: ApiFilesSplatRoute,
   ApiOpsSummaryRoute: ApiOpsSummaryRoute,
+  ApiResaleflowImageStudioRoute: ApiResaleflowImageStudioRoute,
   ApiV1ProjectsRoute: ApiV1ProjectsRoute,
   ApiIntegrationsInvoiceNinjaActionRoute:
     ApiIntegrationsInvoiceNinjaActionRoute,

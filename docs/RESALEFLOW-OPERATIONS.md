@@ -44,7 +44,7 @@ bun run resaleflow package-validate .resaleflow/work/listing.zip
 
 A downloaded package includes the approved manifest and exact source and listing image bytes referenced by that revision. Inspect acquisition evidence before sharing a package outside your organization. Export uses bounded Store-method ZIP entries with UUID-based paths and verifies every member's length and SHA-256. Validation accepts the Store-method package produced by ResaleFlow. CLI file writes require a new path and use mode 0600. JSON manifest validation checks shape while ZIP validation checks bytes.
 
-See the [toolbox guide](RESALEFLOW-TOOLS.md) for the pinned document and imaging environment and the [research guide](RESALEFLOW-RESEARCH.md) for deterministic research and economics.
+See the [photo studio guide](RESALEFLOW-PHOTOGRAPHY.md) for browser editing, the `image` commands and reusable recipes. See the [toolbox guide](RESALEFLOW-TOOLS.md) for the pinned document and imaging environment and the [research guide](RESALEFLOW-RESEARCH.md) for deterministic research and economics.
 
 ## Deterministic research
 

@@ -57,7 +57,7 @@ export async function boundedUpload(request: Request) {
 	return Buffer.concat(chunks, size);
 }
 
-function classify(name: string, bytes: Buffer) {
+export function classifyAsset(name: string, bytes: Buffer) {
 	if (bytes.subarray(0, 3).equals(Buffer.from([255, 216, 255])))
 		return "image/jpeg";
 	if (
@@ -76,8 +76,19 @@ function classify(name: string, bytes: Buffer) {
 		bytes.subarray(0, 4).equals(Buffer.from([80, 75, 3, 4]))
 	)
 		return "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
-	if (type === "heic" && bytes.toString("ascii", 4, 12) === "ftypheic")
-		return "image/heic";
+	if (bytes.length >= 16 && bytes.toString("ascii", 4, 8) === "ftyp") {
+		const end = bytes.readUInt32BE(0);
+		if (end >= 16 && end <= Math.min(256, bytes.length) && end % 4 === 0) {
+			const brands = [bytes.toString("ascii", 8, 12)];
+			for (let index = 16; index < end; index += 4)
+				brands.push(bytes.toString("ascii", index, index + 4));
+			if (brands.includes("avif")) return "image/avif";
+			if (brands.some((brand) => ["heic", "heix"].includes(brand)))
+				return "image/heic";
+		}
+	}
+	if (["49492a00", "4d4d002a"].includes(bytes.subarray(0, 4).toString("hex")))
+		return "image/tiff";
 	if (type === "csv" || type === "tsv" || type === "eml" || type === "txt") {
 		try {
 			new TextDecoder("utf-8", { fatal: true }).decode(bytes);
@@ -93,7 +104,7 @@ function classify(name: string, bytes: Buffer) {
 		}[type];
 	}
 	invalid(
-		"Supported file types are JPEG, PNG, WebP, HEIC, PDF, XLSX, CSV, TSV, EML and TXT.",
+		"Supported file types are JPEG, PNG, WebP, HEIC, AVIF, TIFF, PDF, XLSX, CSV, TSV, EML and TXT.",
 	);
 }
 
@@ -125,7 +136,7 @@ export async function uploadAsset(
 	});
 
 	const bytes = await boundedUpload(request);
-	const mediaType = classify(name, bytes);
+	const mediaType = classifyAsset(name, bytes);
 	const sha256 = createHash("sha256").update(bytes).digest("hex");
 	const objectPredicate = and(
 		eq(intakeObjects.organizationId, organizationId),
@@ -137,13 +148,13 @@ export async function uploadAsset(
 		try {
 			recipeSource = z
 				.looseObject({
-					schemaVersion: z.literal(1),
+					schemaVersion: z.union([z.literal(1), z.literal(2)]),
 					sourceSha256: z.string().regex(/^[0-9a-f]{64}$/),
 				})
 				.parse(JSON.parse(recipe)).sourceSha256;
 		} catch {
 			invalid(
-				"A derivative recipe requires schema version 1 and the original SHA-256.",
+				"A derivative recipe requires schema version 1 or 2 and the original SHA-256.",
 			);
 		}
 	}

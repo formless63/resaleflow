@@ -27,7 +27,7 @@ from documents import (
     tesseract_info,
 )
 from image_batch import MAX_BATCH_BYTES, edit_batch, group_images
-from image_recipe import MAX_RECIPE_BYTES, RECIPE_SCHEMA, recipe_from
+from image_recipe import MAX_RECIPE_BYTES, RECIPE_SCHEMA, recipe_digest, recipe_from
 from imaging import (
     contact_sheet,
     image_edit,
@@ -70,6 +70,14 @@ REGISTRY = {
         "optional": ["Tesseract"],
         "example": "image ocr label.jpg --language eng",
         "result": "Source digest, text and word-level coordinates and confidence",
+    },
+    "image.validate-recipe": {
+        "summary": "Validate a v1 or v2 recipe without opening or writing image assets.",
+        "permission": "Local file read",
+        "sideEffects": [],
+        "example": "image validate-recipe edit.json",
+        "recipeSchema": RECIPE_SCHEMA,
+        "result": "Validated recipe and canonical recipe digest",
     },
     "image.edit": {
         "summary": "Run a SHA-256-bound geometry, tone and background recipe with optional mask corrections.",
@@ -157,6 +165,8 @@ def parse_args():
     ocr = actions.add_parser("ocr")
     ocr.add_argument("file", type=Path)
     ocr.add_argument("--language", type=as_language, default="eng")
+    recipe = actions.add_parser("validate-recipe")
+    recipe.add_argument("file", type=Path)
     edit = actions.add_parser("edit")
     edit.add_argument("file", type=Path)
     edit.add_argument("--recipe", type=Path, required=True)
@@ -283,6 +293,9 @@ def image_action(args):
         )
     if args.action == "group":
         return group_images(args.files, args.distance)
+    if args.action == "validate-recipe":
+        recipe = recipe_from(read_file(args.file, limit=MAX_RECIPE_BYTES))
+        return {"recipe": recipe, "recipeSha256": recipe_digest(recipe)}
     source = read_file(args.file)
     match args.action:
         case "inspect":

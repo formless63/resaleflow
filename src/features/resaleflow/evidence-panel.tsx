@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
 import { z } from "zod";
+import { browserId } from "./browser-id";
 import { evidenceRead, evidenceWrite } from "./evidence.functions";
 import {
 	maxResearchResultBytes,
@@ -223,7 +224,7 @@ function ItemResearch({
 		if (!itemRevision) return;
 		setBusy(true);
 		setMessage("");
-		const id = crypto.randomUUID();
+		const id = browserId();
 		try {
 			await evidenceWrite({
 				data: {
@@ -251,7 +252,7 @@ function ItemResearch({
 		event.preventDefault();
 		setBusy(true);
 		setMessage("");
-		const id = crypto.randomUUID();
+		const id = browserId();
 		try {
 			await evidenceWrite({
 				data: {
@@ -469,7 +470,7 @@ function AssetInvoices({
 		event.preventDefault();
 		setBusy(true);
 		setMessage("");
-		const id = crypto.randomUUID();
+		const id = browserId();
 		try {
 			const input = submitInvoiceReviewInput.shape.document.parse(
 				JSON.parse(json),

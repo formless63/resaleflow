@@ -2,6 +2,7 @@ import {
 	IconArrowDown,
 	IconArrowLeft,
 	IconArrowRight,
+	IconCamera,
 	IconClipboardList,
 	IconDownload,
 	IconFile,
@@ -23,6 +24,7 @@ import {
 	useState,
 } from "react";
 import { AssetImage } from "./asset-image";
+import { browserId } from "./browser-id";
 import {
 	itemInput,
 	type ProposalInput,
@@ -645,7 +647,7 @@ function WorkingFiles({
 type UploadEntry = { key: string; file: File; group: string };
 function uploadEntries(files: FileList, group: string): UploadEntry[] {
 	return Array.from(files).map((file) => ({
-		key: crypto.randomUUID(),
+		key: browserId(),
 		file,
 		group:
 			group ||
@@ -732,7 +734,7 @@ function BatchForm({ org, busy, save, done }: FormProps) {
 			(await save(() => ({
 				action: "inbox.create",
 				organizationId: org,
-				id: crypto.randomUUID(),
+				id: browserId(),
 				batch: {
 					title:
 						string(form, "title") ||
@@ -853,6 +855,7 @@ function BatchDetail({
 	const [notice, setNotice] = useState("");
 	const [documentId, setDocumentId] = useState("");
 	const { batch, assets } = data;
+	const [studioId, setStudioId] = useState<string>();
 	const [selectedAssets, setSelectedAssets] = useState<string[]>([]);
 	const [itemForm, setItemForm] = useState<{
 		files: string[];
@@ -939,6 +942,16 @@ function BatchDetail({
 						{assets.map((asset) => (
 							<div key={asset.id} className="min-w-0">
 								<AssetTile org={org} asset={asset} />
+								{asset.mediaType.startsWith("image/") && (
+									<button
+										type="button"
+										className="mt-1 inline-flex items-center gap-1 rounded px-1 text-xs text-primary hover:underline"
+										aria-label={`Edit or review ${asset.name}`}
+										onClick={() => setStudioId(asset.id)}
+									>
+										<IconCamera size={14} /> Image studio
+									</button>
+								)}
 								{canEdit && (
 									<label className="mt-1 flex items-center gap-1 text-xs text-muted-foreground">
 										<input
@@ -965,6 +978,18 @@ function BatchDetail({
 						))}
 					</div>
 				</section>
+			)}
+			{studioId && (
+				<Suspense fallback={<p role="status">Opening image studio…</p>}>
+					<ImageStudio
+						org={org}
+						assets={assets}
+						initialId={studioId}
+						canEdit={canEdit}
+						onClose={() => setStudioId(undefined)}
+						onSaved={() => void refresh()}
+					/>
+				</Suspense>
 			)}
 			{itemForm && (
 				<section className={card}>
@@ -1079,6 +1104,7 @@ function BatchDetail({
 	);
 }
 const PdfPreview = lazy(() => import("./pdf-preview"));
+const ImageStudio = lazy(() => import("./image-studio"));
 
 function AssetTile({ asset, org }: { asset: Asset; org: string }) {
 	const image = ["image/jpeg", "image/png", "image/webp"].includes(
@@ -1199,7 +1225,7 @@ function ItemForm({
 				: {
 						action: "items.create",
 						organizationId: org,
-						id: crypto.randomUUID(),
+						id: browserId(),
 						item: input,
 					};
 		});
@@ -1317,7 +1343,7 @@ function RequestForm({ org, busy, save, done }: FormProps) {
 		const id = await save(() => ({
 			action: "requests.create",
 			organizationId: org,
-			id: crypto.randomUUID(),
+			id: browserId(),
 			request: {
 				title: string(form, "title"),
 				instructions: string(form, "instructions"),
@@ -1595,13 +1621,25 @@ function ProposalForm({
 	done,
 }: FormProps & { items: Item[]; edit?: ProposalDetail["proposal"] }) {
 	const [itemId, setItemId] = useState(edit?.itemId ?? "");
+	const draggedImage = useRef<string>(null);
 	const item = items.find((entry) => entry.id === itemId);
 	const [imageRows, setImageRows] = useState(() =>
 		(edit?.data.images ?? []).map((image) => ({
 			...image,
-			key: crypto.randomUUID(),
+			key: browserId(),
 		})),
 	);
+	function moveImage(key: string, index: number) {
+		setImageRows((rows) => {
+			const from = rows.findIndex((row) => row.key === key);
+			if (from < 0 || index < 0 || index >= rows.length || from === index)
+				return rows;
+			const next = [...rows];
+			const [selected] = next.splice(from, 1);
+			next.splice(index, 0, selected);
+			return next;
+		});
+	}
 	const data = edit?.data ?? emptyProposal(item);
 	async function submit(event: FormEvent<HTMLFormElement>) {
 		event.preventDefault();
@@ -1653,7 +1691,7 @@ function ProposalForm({
 				: {
 						action: "proposals.create",
 						organizationId: org,
-						id: crypto.randomUUID(),
+						id: browserId(),
 						itemId,
 						proposal,
 					};
@@ -1853,30 +1891,54 @@ function ProposalForm({
 							);
 						}
 						return (
+							// biome-ignore lint/a11y/noStaticElementInteractions: Pointer reorder supplements the native reorder buttons.
 							<div
 								key={image.key}
 								className="space-y-2 rounded-lg border bg-muted/35 p-2"
+								onDragOver={(event) => {
+									if (draggedImage.current) event.preventDefault();
+								}}
+								onDrop={(event) => {
+									if (!draggedImage.current) return;
+									event.preventDefault();
+									moveImage(draggedImage.current, index);
+									draggedImage.current = null;
+								}}
 							>
 								<div className="flex justify-between gap-2">
-									<span className="text-xs font-semibold">
-										Image {index + 1}
+									{/* biome-ignore lint/a11y/noStaticElementInteractions: Pointer-only handle has equivalent native buttons beside it. */}
+									<span
+										className="cursor-grab text-xs font-semibold"
+										draggable
+										onDragStart={(event) => {
+											draggedImage.current = image.key;
+											event.dataTransfer.setData(
+												"text/plain",
+												"reorder-listing-image",
+											);
+											event.dataTransfer.effectAllowed = "move";
+										}}
+										onDragEnd={() => {
+											draggedImage.current = null;
+										}}
+									>
+										{index === 0 ? "Hero image" : `Image ${index + 1}`}
 									</span>
 									<div className="flex gap-2">
+										{index > 0 && (
+											<button
+												type="button"
+												className="text-xs text-primary hover:underline"
+												onClick={() => moveImage(image.key, 0)}
+											>
+												Make hero
+											</button>
+										)}
 										{index + 1 < imageRows.length && (
 											<button
 												type="button"
 												aria-label={`Move image ${index + 1} down`}
-												onClick={() =>
-													setImageRows((current) =>
-														current.map((value, row) =>
-															row === index
-																? current[index + 1]
-																: row === index + 1
-																	? current[index]
-																	: value,
-														),
-													)
-												}
+												onClick={() => moveImage(image.key, index + 1)}
 											>
 												<IconArrowDown size={15} />
 											</button>
@@ -1959,7 +2021,7 @@ function ProposalForm({
 							setImageRows((current) => [
 								...current,
 								{
-									key: crypto.randomUUID(),
+									key: browserId(),
 									assetId: "",
 									kind: "actual",
 									rights: "unverified",

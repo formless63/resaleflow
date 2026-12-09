@@ -6,7 +6,7 @@ from importlib.metadata import version
 from math import ceil, cos, radians, sin
 
 from common import MAX_PIXELS, MIB, InvalidInput, read_file, receipt, write_new
-from image_recipe import validate_recipe
+from image_recipe import recipe_digest, validate_recipe
 
 IMAGE_FORMATS = ("JPEG", "PNG", "WEBP", "TIFF", "AVIF", "HEIF")
 
@@ -433,6 +433,7 @@ def image_edit(data, recipe, mask_data, output):
         "output": receipt(encoded),
         "mask": mask,
         "recipe": recipe,
+        "recipeSha256": recipe_digest(recipe),
         "width": image.width,
         "height": image.height,
         "tools": tools,
