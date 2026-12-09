@@ -36,6 +36,7 @@ Planning baseline `6a22d7658887b8fd9c238123306e8783eac5da877d9729be2fca30c36d180
 - The deterministic CLI review handled 24 distinct synthetic 12-megapixel JPEGs in 6.43 s with about 249 MiB peak RSS. Suggestions keep the original ordering and human groups available. The base toolbox passed 13 groups and the installed OCR brings the total to 14.
 - Local model results cover six synthetic materials and shape cases on CPU. Both model families can fill openings, and neither recovered partial transparency. Measurements, exact pins and supported configurations are in [Local background masks](RESALEFLOW-SEGMENTATION.md).
 - The photography push browser job passed before the runner pin. A parallel PR job failed while installing Chromium system dependencies on Ubuntu 26.04. Both hosted browser jobs passed after pinning Ubuntu 24.04. [Push browser job](https://github.com/formless63/resaleflow/actions/runs/48326623424) · [PR browser job](https://github.com/formless63/resaleflow/actions/runs/48326641812) · [Latest draft PR checks](https://github.com/formless63/resaleflow/pull/1/checks)
+- A later hosted run reproduced a busy-slot error when switching quickly back to a phone original. HEIC preview now retries boundedly, and a visible retry control covers prolonged contention. The browser regression exercises both recovery paths and keeps the real concurrency-limit check.
 
 ## Acceptance coverage
 

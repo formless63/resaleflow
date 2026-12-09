@@ -50,6 +50,16 @@ test("studio decodes HEIC and saves the exact CLI-renderable derivative", async 
 			sourcePath, resolve("fixtures/resaleflow/bench-meter.png"),
 		]);
 		await page.getByRole("button", { name: "Save intake batch" }).click();
+		let simulatedBusy = 0;
+		let blockOriginal = false;
+		await page.route(`**${route}`, async (intercepted) => {
+			if (intercepted.request().postDataJSON().action === "original" && (blockOriginal || simulatedBusy < 2)) {
+				simulatedBusy++;
+				await intercepted.fulfill({ status: 429, json: { error: { message: "Both image render slots are busy." } } });
+				return;
+			}
+			await intercepted.continue();
+		});
 		await page.getByRole("button", { name: `Edit or review ${photo}` }).click();
 		const studio = page.getByRole("dialog", { name: "Image studio" });
 		await expect(studio).toBeVisible();
@@ -66,7 +76,8 @@ test("studio decodes HEIC and saves the exact CLI-renderable derivative", async 
 		await heicButton.click();
 		await expect.poll(() =>
 			studio.getByRole("img", { name: "Original product photograph" }).evaluate((img: HTMLImageElement) => img.naturalWidth),
-		).toBe(320);
+		{ timeout: 12_000 }).toBe(320);
+		expect(simulatedBusy).toBe(2);
 		await studio.getByText("Mask and presentation", { exact: true }).click();
 		await studio.getByRole("button", { name: "Suggest mask from selection" }).click();
 		const subject = studio.getByRole("img", { name: "Original product photograph" });
@@ -142,8 +153,14 @@ test("studio decodes HEIC and saves the exact CLI-renderable derivative", async 
 			await page.screenshot({ path: "docs/screenshots/image-studio-mobile.png", animations: "disabled" });
 		await page.keyboard.press("Escape");
 		await expect(studio).toBeHidden();
+		blockOriginal = true;
 		await page.getByRole("button", { name: `Edit or review ${stored.name}` }).click();
 		await expect(studio.getByText("Saved derivative", { exact: true })).toBeVisible();
+		const retryOriginal = studio.getByRole("button", { name: "Retry original preview" });
+		await expect(retryOriginal).toBeVisible();
+		blockOriginal = false;
+		await retryOriginal.click();
+		await expect(studio.getByRole("img", { name: "Original product photograph" })).toBeVisible();
 	} finally {
 		await rm(directory, { recursive: true, force: true });
 	}

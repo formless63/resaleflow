@@ -108,7 +108,10 @@ jobs:
             cat "$RUNNER_TEMP/studio-vite.log"
             exit 1
           fi
-          bun run test:e2e e2e/resaleflow-studio.e2e.ts --workers=1 --reporter=dot,json
+          if ! bun run test:e2e e2e/resaleflow-studio.e2e.ts --workers=1 --reporter=dot,json; then
+            tail -n 75 "$RUNNER_TEMP/studio-vite.log"
+            exit 1
+          fi
           jq -e '.stats.expected == 1 and .stats.skipped == 0 and .stats.unexpected == 0' "$PLAYWRIGHT_JSON_OUTPUT_NAME"
       - name: Show fixture diagnostics
         if: failure()

@@ -101,12 +101,23 @@ function useObjectUrl(blob: Blob | undefined) {
 }
 
 async function requestStudio(body: StudioRequest, signal: AbortSignal) {
-	const response = await fetch("/api/resaleflow/image-studio", {
-		method: "POST",
-		headers: { "Content-Type": "application/json" },
-		body: JSON.stringify(body),
-		signal,
-	});
+	const send = () =>
+		fetch("/api/resaleflow/image-studio", {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify(body),
+			signal,
+		});
+	let response = await send();
+	if (body.action === "original") {
+		for (const delay of [150, 500, 1200]) {
+			if (response.status !== 429) break;
+			await response.body?.cancel();
+			await new Promise((resolve) => setTimeout(resolve, delay));
+			signal.throwIfAborted();
+			response = await send();
+		}
+	}
 	if (response.ok) return response;
 	const result = await response.json().catch(() => ({}));
 	throw new Error(
@@ -263,6 +274,8 @@ function StudioEditor({
 		digest: string;
 	}>();
 	const [normalized, setNormalized] = useState<Blob>();
+	const [decodeError, setDecodeError] = useState("");
+	const [decodeAttempt, setDecodeAttempt] = useState(0);
 	const [suggestedMask, setSuggestedMask] = useState<Blob>();
 	const [status, setStatus] = useState("");
 	const [error, setError] = useState("");
@@ -291,21 +304,23 @@ function StudioEditor({
 	const maskId = masks.find((asset) => asset.sha256 === recipe.maskSha256)?.id;
 	const key = pack(recipe);
 	const previewCurrent = preview?.key === key;
+	const { id: sourceId, mediaType } = source;
 
 	useEffect(() => {
-		if (nativePreview.has(source.mediaType)) return;
+		if (nativePreview.has(mediaType)) return;
+		if (decodeAttempt > 0) setDecodeError("");
 		const controller = new AbortController();
 		void requestStudio(
-			{ action: "original", organizationId: org, assetId: source.id },
+			{ action: "original", organizationId: org, assetId: sourceId },
 			controller.signal,
 		)
 			.then((response) => response.blob())
 			.then(setNormalized)
 			.catch((failure: Error) => {
-				if (!controller.signal.aborted) setError(failure.message);
+				if (!controller.signal.aborted) setDecodeError(failure.message);
 			});
 		return () => controller.abort();
-	}, [org, source]);
+	}, [org, sourceId, mediaType, decodeAttempt]);
 	useEffect(() => () => active.current?.abort(), []);
 
 	function edit(update: Partial<Recipe>) {
@@ -630,6 +645,19 @@ function StudioEditor({
 								<figure>
 									{originalUrl ? (
 										image(originalUrl, "Original product photograph")
+									) : decodeError ? (
+										<div className="space-y-2 p-5 text-sm">
+											<p role="alert">{decodeError}</p>
+											<button
+												type="button"
+												className={button}
+												onClick={() =>
+													setDecodeAttempt((attempt) => attempt + 1)
+												}
+											>
+												Retry original preview
+											</button>
+										</div>
 									) : (
 										<p className="p-5 text-sm">Decoding original image…</p>
 									)}
