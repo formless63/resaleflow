@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   browser:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     env:
       COMPOSE_FILE: compose.yaml:compose.storage.yaml:compose.email.yaml
