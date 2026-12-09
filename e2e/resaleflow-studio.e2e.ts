@@ -53,6 +53,17 @@ test("studio decodes HEIC and saves the exact CLI-renderable derivative", async 
 		await page.getByRole("button", { name: `Edit or review ${photo}` }).click();
 		const studio = page.getByRole("dialog", { name: "Image studio" });
 		await expect(studio).toBeVisible();
+		const strip = studio.getByRole("navigation", { name: "Batch photographs" });
+		const photos = strip.getByRole("button");
+		const heicButton = strip.getByRole("button", { name: photo, exact: true });
+		await heicButton.focus();
+		await page.keyboard.press("End");
+		await expect(photos.last()).toBeFocused();
+		await expect(photos.last()).toHaveAttribute("aria-pressed", "true");
+		await page.keyboard.press("ArrowLeft");
+		await expect(photos.first()).toBeFocused();
+		await expect(photos.first()).toHaveAttribute("aria-pressed", "true");
+		await heicButton.click();
 		await expect.poll(() =>
 			studio.getByRole("img", { name: "Original product photograph" }).evaluate((img: HTMLImageElement) => img.naturalWidth),
 		).toBe(320);

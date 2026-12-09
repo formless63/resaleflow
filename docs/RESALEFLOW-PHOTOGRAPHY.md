@@ -1,6 +1,6 @@
 # Product photography workstation
 
-From an Inbox batch, open **Image studio** on an original or saved derivative. The filmstrip stays in the batch. An original phone HEIC can be opened through the optional decoder. Use Side by side or Compare slider, zoom and scroll, and choose the settings in Geometry, Color and exposure, and Mask and presentation. The studio supports numeric crop and perspective controls, a drawn crop, quarter turns, and fine straightening. Use Undo, Redo, or Ctrl/Command+Z and Shift+Ctrl/Command+Z. Download or load a JSON recipe for the exact original. Reopening a variant loads its saved recipe.
+From an Inbox batch, open **Image studio** on an original or saved derivative. Focus the filmstrip and use Left, Right, Home or End to select a photo. An original phone HEIC can be opened through the optional decoder. Use Side by side or Compare slider, zoom and scroll, and choose the settings in Geometry, Color and exposure, and Mask and presentation. The studio supports numeric crop and perspective controls, a drawn crop, quarter turns, and fine straightening. Use Undo, Redo, or Ctrl/Command+Z and Shift+Ctrl/Command+Z. Download or load a JSON recipe for the exact original. Reopening a variant loads its saved recipe.
 
 For prompted foreground selection, choose **Suggest mask from selection** and draw around the full item and accessories. Download the candidate mask and add its PNG to the batch. Select it under **Batch mask**, inspect its shape, and refine or paint erase and restore strokes. Brush editing uses the original geometry. Render after each significant change and compare defects, gaps, finishes, cables, text and identifying features against the original. Keep the original background when it communicates condition better. Use the transparent or solid frame and preview the final margins. The frame fits the image without upscaling. For a low-resolution original, choose a smaller presentation frame or take a better photograph.
 
@@ -20,6 +20,7 @@ Sharp/libvips was evaluated for routine preview conversion. Its prebuilt distrib
 bun run resaleflow image-tools list
 bun run resaleflow image-tools describe image.edit
 bun run resaleflow image inspect original.heic
+bun run resaleflow image review front.jpg detail.jpg label.jpg
 bun run resaleflow image group front.jpg detail.jpg label.jpg
 bun run resaleflow image contact-sheet front.jpg detail.jpg label.jpg --output proof.png
 bun run resaleflow image mask original.heic --method grabcut \
@@ -30,6 +31,22 @@ bun run resaleflow upload <batch-id> listing.png 'Listing images' <original-id> 
 ```
 
 Use the source SHA-256 and mask SHA-256 in version 2 JSON. For an optional local model, follow the exact verified checkpoint setup in [Local background masks](RESALEFLOW-SEGMENTATION.md). Preserve an agent-created mask in the intake batch if a human needs to reopen the recipe with it. Use [stock media](RESALEFLOW-STOCK-MEDIA.md) for source, rights, retrieval date, and exact variant evidence. Grouping and image selection signals require review. Use the original's actual lossless rendition to review markings, age and wear.
+
+To generate a square, white listing draft from a reviewed mask, use this recipe with the two actual digests returned by the tools. Set `subject` to false to keep the full original framing before fitting the canvas.
+
+```json
+{
+  "schemaVersion": 2,
+  "sourceSha256": "<64-character original SHA-256>",
+  "maskSha256": "<64-character mask SHA-256>",
+  "framing": {
+    "width": 1600, "height": 1600, "padding": 100,
+    "background": "#FFFFFF", "subject": true
+  }
+}
+```
+
+For phone-location privacy, choose a normalized derivative as the listing image. Portable packages may also include retained originals as evidence, which can carry camera metadata. Review the contents separately before sharing a package outside your organization.
 
 ## Scope and evidence
 

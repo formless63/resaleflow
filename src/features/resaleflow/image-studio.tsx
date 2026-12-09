@@ -143,6 +143,7 @@ export default function ImageStudio({
 }) {
 	const dialog = useRef<HTMLDialogElement>(null);
 	const [selected, setSelected] = useState(initialId);
+	const photos = assets.filter((asset) => asset.mediaType.startsWith("image/"));
 	const current = assets.find((asset) => asset.id === selected);
 	const source = assets.find(
 		(asset) => asset.id === (current?.originalId ?? selected),
@@ -181,29 +182,42 @@ export default function ImageStudio({
 				className="flex gap-2 overflow-x-auto border-b px-4 py-2 md:px-6"
 				aria-label="Batch photographs"
 			>
-				{assets
-					.filter((asset) => asset.mediaType.startsWith("image/"))
-					.map((asset) => (
-						<button
-							type="button"
-							key={asset.id}
-							aria-pressed={selected === asset.id}
-							className={`w-24 shrink-0 rounded-lg border bg-muted/45 p-1 text-xs aria-pressed:border-primary aria-pressed:bg-accent`}
-							onClick={() => setSelected(asset.id)}
-							title={asset.name}
-						>
-							{nativePreview.has(asset.mediaType) ? (
-								<AssetImage
-									src={assetUrl(org, asset.id)}
-									alt=""
-									className="h-12 w-full object-contain"
-								/>
-							) : (
-								<IconCamera className="mx-auto h-12" size={20} />
-							)}
-							<span className="block truncate">{asset.name}</span>
-						</button>
-					))}
+				{photos.map((asset, index) => (
+					<button
+						type="button"
+						key={asset.id}
+						aria-pressed={selected === asset.id}
+						className={`w-24 shrink-0 rounded-lg border bg-muted/45 p-1 text-xs aria-pressed:border-primary aria-pressed:bg-accent`}
+						onClick={() => setSelected(asset.id)}
+						onKeyDown={(event) => {
+							const shortcuts: Record<string, number | undefined> = {
+								ArrowLeft: Math.max(0, index - 1),
+								ArrowRight: Math.min(photos.length - 1, index + 1),
+								Home: 0,
+								End: photos.length - 1,
+							};
+							const destination = shortcuts[event.key];
+							if (destination === undefined) return;
+							event.preventDefault();
+							setSelected(photos[destination].id);
+							event.currentTarget.parentElement
+								?.querySelectorAll("button")
+								[destination]?.focus();
+						}}
+						title={asset.name}
+					>
+						{nativePreview.has(asset.mediaType) ? (
+							<AssetImage
+								src={assetUrl(org, asset.id)}
+								alt=""
+								className="h-12 w-full object-contain"
+							/>
+						) : (
+							<IconCamera className="mx-auto h-12" size={20} />
+						)}
+						<span className="block truncate">{asset.name}</span>
+					</button>
+				))}
 			</nav>
 			{source && current ? (
 				<StudioEditor
