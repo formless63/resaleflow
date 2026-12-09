@@ -6,6 +6,7 @@ import {
 	IconKey,
 	IconLogout,
 	IconPackage,
+	IconPhoto,
 	IconTag,
 } from "@tabler/icons-react";
 import {
@@ -105,6 +106,19 @@ function AppShell() {
 								<Icon size={18} /> {label}
 							</Link>
 						))}
+						<Link
+							to="/app/stock-media"
+							search={(previous) => ({
+								org:
+									"org" in previous && typeof previous.org === "string"
+										? previous.org
+										: undefined,
+							})}
+							className={navStyle}
+							activeProps={{ className: "bg-accent text-accent-foreground" }}
+						>
+							<IconPhoto size={18} /> Stock media
+						</Link>
 					</nav>
 					<nav
 						aria-label="Settings"

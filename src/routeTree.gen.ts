@@ -31,6 +31,7 @@ import { Route as AppNotificationsRouteImport } from './routes/app.notifications
 import { Route as AppOrganizationsRouteImport } from './routes/app.organizations'
 import { Route as AppPaymentsRouteImport } from './routes/app.payments'
 import { Route as AppProjectsRouteImport } from './routes/app.projects'
+import { Route as AppStockMediaRouteImport } from './routes/app.stock-media'
 import { Route as AppTransfersRouteImport } from './routes/app.transfers'
 import { Route as DocsApiRouteImport } from './routes/docs.api'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
@@ -160,6 +161,11 @@ const AppProjectsRoute = AppProjectsRouteImport.update({
   path: '/projects',
   getParentRoute: () => AppRoute,
 } as any)
+const AppStockMediaRoute = AppStockMediaRouteImport.update({
+  id: '/stock-media',
+  path: '/stock-media',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppTransfersRoute = AppTransfersRouteImport.update({
   id: '/transfers',
   path: '/transfers',
@@ -281,6 +287,7 @@ export interface FileRoutesByFullPath {
   '/app/organizations': typeof AppOrganizationsRoute
   '/app/payments': typeof AppPaymentsRoute
   '/app/projects': typeof AppProjectsRoute
+  '/app/stock-media': typeof AppStockMediaRoute
   '/app/transfers': typeof AppTransfersRoute
   '/docs/api': typeof DocsApiRoute
   '/app/': typeof AppIndexRoute
@@ -322,6 +329,7 @@ export interface FileRoutesByTo {
   '/app/organizations': typeof AppOrganizationsRoute
   '/app/payments': typeof AppPaymentsRoute
   '/app/projects': typeof AppProjectsRoute
+  '/app/stock-media': typeof AppStockMediaRoute
   '/app/transfers': typeof AppTransfersRoute
   '/docs/api': typeof DocsApiRoute
   '/app': typeof AppIndexRoute
@@ -365,6 +373,7 @@ export interface FileRoutesById {
   '/app/organizations': typeof AppOrganizationsRoute
   '/app/payments': typeof AppPaymentsRoute
   '/app/projects': typeof AppProjectsRoute
+  '/app/stock-media': typeof AppStockMediaRoute
   '/app/transfers': typeof AppTransfersRoute
   '/docs/api': typeof DocsApiRoute
   '/app/': typeof AppIndexRoute
@@ -409,6 +418,7 @@ export interface FileRouteTypes {
     | '/app/organizations'
     | '/app/payments'
     | '/app/projects'
+    | '/app/stock-media'
     | '/app/transfers'
     | '/docs/api'
     | '/app/'
@@ -450,6 +460,7 @@ export interface FileRouteTypes {
     | '/app/organizations'
     | '/app/payments'
     | '/app/projects'
+    | '/app/stock-media'
     | '/app/transfers'
     | '/docs/api'
     | '/app'
@@ -492,6 +503,7 @@ export interface FileRouteTypes {
     | '/app/organizations'
     | '/app/payments'
     | '/app/projects'
+    | '/app/stock-media'
     | '/app/transfers'
     | '/docs/api'
     | '/app/'
@@ -701,6 +713,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppProjectsRouteImport
       parentRoute: typeof AppRoute
     }
+    '/app/stock-media': {
+      id: '/app/stock-media'
+      path: '/stock-media'
+      fullPath: '/app/stock-media'
+      preLoaderRoute: typeof AppStockMediaRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/app/transfers': {
       id: '/app/transfers'
       path: '/transfers'
@@ -839,6 +858,7 @@ interface AppRouteChildren {
   AppOrganizationsRoute: typeof AppOrganizationsRoute
   AppPaymentsRoute: typeof AppPaymentsRoute
   AppProjectsRoute: typeof AppProjectsRoute
+  AppStockMediaRoute: typeof AppStockMediaRoute
   AppTransfersRoute: typeof AppTransfersRoute
   AppIndexRoute: typeof AppIndexRoute
   AppWorkbenchViewRoute: typeof AppWorkbenchViewRoute
@@ -853,6 +873,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppOrganizationsRoute: AppOrganizationsRoute,
   AppPaymentsRoute: AppPaymentsRoute,
   AppProjectsRoute: AppProjectsRoute,
+  AppStockMediaRoute: AppStockMediaRoute,
   AppTransfersRoute: AppTransfersRoute,
   AppIndexRoute: AppIndexRoute,
   AppWorkbenchViewRoute: AppWorkbenchViewRoute,

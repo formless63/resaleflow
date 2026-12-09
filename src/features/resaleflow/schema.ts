@@ -18,6 +18,8 @@ import type {
 	requestInput,
 } from "./contracts";
 
+import type { StockApprovalEvidence } from "./stock-media.contracts";
+
 const scope = () =>
 	text("organization_id")
 		.notNull()
@@ -186,6 +188,7 @@ export const proposalReviews = pgTable(
 		decision: text().$type<"approve" | "reject">().notNull(),
 		note: text().notNull(),
 		snapshot: jsonb().$type<ListingPackage>(),
+		stockEvidence: jsonb("stock_evidence").$type<StockApprovalEvidence[]>(),
 		createdAt: created(),
 		createdBy: text().notNull(),
 	},

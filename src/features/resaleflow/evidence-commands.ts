@@ -12,8 +12,16 @@ import {
 	submitResearchResultInput,
 } from "./evidence-contracts";
 
+import {
+	stockCreateInput,
+	stockInspectInput,
+	stockListInput,
+} from "./stock-media.contracts";
+
 const organizationId = organizationIdSchema;
 export const evidenceReadSchema = z.discriminatedUnion("action", [
+	stockListInput.extend({ action: z.literal("stock-media.list") }),
+	stockInspectInput.extend({ action: z.literal("stock-media.get") }),
 	listResearchPacketsInput.extend({
 		action: z.literal("research.packets.list"),
 		organizationId,
@@ -40,6 +48,7 @@ export const evidenceReadSchema = z.discriminatedUnion("action", [
 	}),
 ]);
 export const evidenceWriteSchema = z.discriminatedUnion("action", [
+	stockCreateInput.extend({ action: z.literal("stock-media.register") }),
 	createResearchPacketInput.extend({
 		action: z.literal("research.packets.create"),
 		organizationId,

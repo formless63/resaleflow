@@ -119,7 +119,7 @@ export const workbenchOperations: ApiOperation[] = [
 		path: "/api/v1/resaleflow/evidence-read",
 		method: "POST",
 		operationId: "resaleEvidenceRead",
-		summary: "Read research packets, submissions and invoice reviews",
+		summary: "Read research, invoice review and stock media evidence",
 		tags: tag,
 		machineAuth: true,
 		permissions: { resaleflow: ["read"] },
@@ -127,7 +127,8 @@ export const workbenchOperations: ApiOperation[] = [
 		responses: {
 			...errors,
 			200: {
-				description: "Action-specific research or invoice evidence",
+				description:
+					"Action-specific research, invoice or stock media evidence",
 				schema: z.object({ data: z.json() }),
 			},
 		},
@@ -136,7 +137,8 @@ export const workbenchOperations: ApiOperation[] = [
 		path: "/api/v1/resaleflow/evidence-write",
 		method: "POST",
 		operationId: "resaleEvidenceWrite",
-		summary: "Create a research packet or append validated evidence",
+		summary:
+			"Create a research packet, append evidence or register a stock media candidate",
 		tags: tag,
 		machineAuth: true,
 		permissions: { resaleflow: ["write"] },

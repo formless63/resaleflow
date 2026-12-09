@@ -15,6 +15,11 @@ import {
 } from "./evidence.server";
 import { evidenceReadSchema, evidenceWriteSchema } from "./evidence-commands";
 import { workbenchHttp } from "./http.server";
+import {
+	inspectStockMedia,
+	listStockMedia,
+	registerStockMedia,
+} from "./stock-media.server";
 import { type Actor, scoped, WorkbenchError } from "./workbench.server";
 
 type Read = z.output<typeof evidenceReadSchema>;
@@ -45,6 +50,8 @@ async function normalize<T>(run: () => Promise<T>): Promise<T> {
 
 export function runEvidenceRead(actor: Actor, command: Read) {
 	const { action, organizationId } = command;
+	if (action === "stock-media.list") return listStockMedia(actor, command);
+	if (action === "stock-media.get") return inspectStockMedia(actor, command);
 	const context = scope(actor, organizationId);
 	return normalize(() =>
 		scoped(actor, organizationId, false, async (tx) => {
@@ -68,6 +75,8 @@ export function runEvidenceRead(actor: Actor, command: Read) {
 
 export function runEvidenceWrite(actor: Actor, command: Write) {
 	const { action, organizationId } = command;
+	if (action === "stock-media.register")
+		return registerStockMedia(actor, command);
 	const context = scope(actor, organizationId);
 	return normalize(() =>
 		scoped(actor, organizationId, true, async (tx) => {

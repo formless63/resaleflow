@@ -33,6 +33,9 @@ import {
 	workRequests,
 } from "./schema";
 
+import type { StockApprovalEvidence } from "./stock-media.contracts";
+import { lockStockMedia, stockApprovalAssessment } from "./stock-media.server";
+
 export type Actor = { userId: string; keyId?: string };
 export type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 export class WorkbenchError extends Error {
@@ -443,16 +446,28 @@ export async function readWorkbench(actor: Actor, command: ReadCommand) {
 					.where(eq(proposalReviews.proposalId, row.id))
 					.orderBy(desc(proposalReviews.revision))
 					.limit(50);
+				const assets = await proposalAssets(
+					tx,
+					organizationId,
+					item.data,
+					row.data,
+				);
+				const stock = await stockApprovalAssessment(
+					tx,
+					organizationId,
+					item.data,
+					row.data,
+					assets,
+				);
 				return {
 					proposal: row,
 					item,
 					versions,
 					reviews,
-					blockers: readiness(
-						item.data,
-						row.data,
-						await proposalAssets(tx, organizationId, item.data, row.data),
-					),
+					blockers: [
+						...readiness(item.data, row.data, assets),
+						...stock.blockers,
+					],
 					canReview: !actor.keyId && role !== "member",
 				};
 			}
@@ -838,6 +853,9 @@ async function changeProposal(
 		)
 			conflict();
 		let snapshot: ReturnType<typeof listingPackageSchema.parse> | null = null;
+		let stockEvidence: StockApprovalEvidence[] | null = null;
+		if (command.decision === "approve")
+			await lockStockMedia(tx, organizationId);
 		const now = new Date();
 		if (command.decision === "approve") {
 			const assets = await proposalAssets(
@@ -846,8 +864,19 @@ async function changeProposal(
 				item.data,
 				previous.data,
 			);
-			const blockers = readiness(item.data, previous.data, assets);
+			const stock = await stockApprovalAssessment(
+				tx,
+				organizationId,
+				item.data,
+				previous.data,
+				assets,
+			);
+			const blockers = [
+				...readiness(item.data, previous.data, assets),
+				...stock.blockers,
+			];
 			if (blockers.length) invalid(blockers.join(" "));
+			stockEvidence = stock.evidence.length ? stock.evidence : null;
 			snapshot = listingPackageSchema.parse({
 				format: "resaleflow.listing-package/1",
 				marketplace: "ebay",
@@ -887,6 +916,7 @@ async function changeProposal(
 			decision: command.decision,
 			note: command.note,
 			snapshot,
+			stockEvidence,
 			createdAt: now,
 			createdBy: actor.userId,
 		});
