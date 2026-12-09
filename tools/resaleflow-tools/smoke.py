@@ -15,7 +15,9 @@ from documents import (
     ocr_image,
     synthetic_invoice,
 )
-from imaging import contact_sheet, image_edit, image_inspect, recipe_from
+from image_recipe import recipe_from
+from image_smoke import run as run_image_smoke
+from imaging import contact_sheet, image_edit, image_inspect
 
 INVOICE_LINES = (
     "ResaleFlow Fixture Supply",
@@ -248,6 +250,7 @@ def run():
 
     with tempfile.TemporaryDirectory(prefix="resaleflow-tool-smoke-") as scratch:
         check_images(Path(scratch))
+        passed.extend(run_image_smoke(Path(scratch)))
         passed.extend(
             [
                 "EAN-13 and image analysis",

@@ -27,20 +27,35 @@ CSV accepts UTF-8 and the explicitly selected delimiter. XLSX displays formula e
 
 ## Image studio
 
-    ./scripts/resaleflow-tools image inspect original.jpg
+    ./scripts/resaleflow-tools image inspect original.heic
     ./scripts/resaleflow-tools image ocr label.jpg --language eng
     ./scripts/resaleflow-tools image contact-sheet front.jpg detail.jpg --output sheet.png
+    ./scripts/resaleflow-tools image group front.jpg detail.jpg --distance 6
     ./scripts/resaleflow-tools image edit original.jpg --recipe edit.json --output derivative.png
 
-Build `edit.json` with `schemaVersion` set to `1` and `sourceSha256` set to `source.sha256` from `image inspect`. Add needed optional properties. `describe image.edit` prints the JSON Schema.
+Build the recipe with `schemaVersion` set to 1 or 2 and `sourceSha256` set to the digest from `image inspect`. Run `describe image.edit` for the machine-readable schema. Version 1 recipes still work. The command writes a private PNG to a fresh path and returns the original and output digests, recipe, and tool versions.
 
-- `perspective` takes normalized corner pairs ordered clockwise from the upper left. Coordinates refer to the EXIF-oriented source.
-- `crop` takes normalized left, top, right and bottom bounds in the perspective-corrected image.
-- `rotation` takes a clockwise angle that is a multiple of 90 degrees. `exposureFactor` permits a modest overall brightness adjustment from 0.7 through 1.3.
-- `maskSha256` binds an optional manually prepared grayscale PNG passed with `--mask`. Supply the mask at the post-rotation dimensions. Black is transparent and white preserves opacity. This enables background removal when you have already separated the subject.
-- `maxDimension` caps the longest edge after those operations at 4000 pixels by default.
+The operations run in this order.
 
-The command creates a private PNG at a fresh path and records recipe, source, output, mask and tool versions. Inspect both images before proposing the derivative. Include actual-product images that show known defects, serial labels and relevant accessories. Similarity and quality scores are candidate signals. A decoded barcode is evidence to verify against the label and item variant.
+1. Decode the original. JPEG, PNG, WebP, TIFF, HEIF/HEIC and AVIF are supported for single images. The decoder uses normative HEIF container transforms and EXIF orientation for JPEG and other conventional raster formats. It converts embedded ICC profiles through Little CMS and supported SDR Display P3 HEIF profiles to sRGB. The derivative contains no original metadata. The receipt flags particular inputs that need extra orientation or color review. High-bit-depth and HDR output needs separate qualification.
+2. Apply `perspective`, `crop`, then clockwise `rotation`. Perspective takes four normalized corners starting at upper left and continuing clockwise. Crop takes normalized left, top, right and bottom bounds. Rotation takes 0, 90, 180 or 270 degrees. Version 2 then accepts clockwise `straightenDegrees` from −15 through 15 around the image center. It expands the transparent canvas to keep the original corners. The receipt gives the resulting geometry size for mask alignment.
+3. Adjust color and tone. Version 2 adds `whiteBalance` RGB gains from 0.75 through 1.25, applied before `exposureFactor`. Exposure accepts 0.7 through 1.3 in either version. Version 2 then applies `contrastFactor` from 0.75 through 1.25 and `saturationFactor` from 0.5 through 1.5.
+4. Apply an optional grayscale PNG mask from `--mask` with a matching `maskSha256`. Its dimensions must match the image after geometry and before resizing. In version 2, `maskRefinement` optionally thresholds from 0 through 255, expands or contracts by `offset` from −12 through 12 pixels, and feathers by 0 through 12 pixels. Then `maskCorrections` applies up to 32 ordered erase or restore strokes. Each stroke specifies `mode`, up to 64 normalized `points`, and a `radius` from 0.001 through 0.2 of the short image side. Corrections without an external mask start from a fully opaque mask. Restoring a mask cannot create pixels where the original is transparent.
+5. Resize to `maxDimension` or use version 2 `framing`. An exact frame takes `width` and `height` from 64 through 4000 pixels, optional `padding` in pixels, and a `background` of `transparent` or an opaque `#RRGGBB` color. The renderer fits and centers the image within the frame without upscaling. If you specify both options, the frame must fit within `maxDimension`.
+
+### Background selection
+
+    ./scripts/resaleflow-tools image mask original.jpg --method grabcut --rectangle 0.15 0.15 0.85 0.85 --output mask.png
+
+Draw the rectangle around the merchandise with visible background on every side. GrabCut uses the rectangle as a foreground hint on an at-most-800-pixel working raster, then projects the mask to the original geometry. Pass the same `--recipe` to both masking and editing when a crop, rotation or perspective change is needed. Use the returned `mask_sha256` in the edit recipe and pass the mask file with `--mask`. Review thin cables, transparent materials, cutouts and reflections in particular. Use corrections to preserve any merchandise pixels lost at the mask edge.
+
+The optional BiRefNet Lite ONNX runtime also produces masks without a rectangle. The locked extra, verified model download, licensing and measured RAM requirements are documented in the [segmentation guide](RESALEFLOW-SEGMENTATION.md).
+
+### Batch and similarity review
+
+Run `image batch --manifest batch.json --input-dir originals --output-dir derivatives` with a JSON object containing `schemaVersion: 1` and up to 12 `entries`. Each entry has a unique portable `id`, a source basename, a complete recipe object, and an optional mask basename. The command writes `<id>.png` for each successful entry and leaves those outputs in place when another entry fails. A partially failed batch exits 4 and prints the per-entry results on stdout. Reuse successful results and retry the remaining entries with an updated manifest.
+
+Grouping compares two to 24 photos. It reports exact SHA-256 groups and perceptual near-duplicate pairs separately. Quality, similarity, clipping and focus figures help identify photos to review. Inspect the original and derivative together before using the result on a listing and confirm that known defects remain visible.
 
 ## Version and license scope
 
@@ -53,6 +68,7 @@ The uv lock commits exact Python dependencies with registry file hashes. Verific
 | [openpyxl](https://pypi.org/project/openpyxl/3.1.5/) | 3.1.5 | MIT |
 | [defusedxml](https://pypi.org/project/defusedxml/0.7.1/) | 0.7.1 | PSFL |
 | [Pillow](https://pypi.org/project/Pillow/13.0.0/) | 13.0.0 | MIT-CMU |
+| [pillow-heif](https://pypi.org/project/pillow-heif/1.9.0/) | 1.9.0, tested wheel libheif 1.23.7 | BSD-3-Clause wrapper, see wheel notices for codecs |
 | [OpenCV Python headless](https://pypi.org/project/opencv-python-headless/5.1.0.95/) | 5.1.0.95 | Apache-2.0 |
 | [ImageHash](https://pypi.org/project/ImageHash/4.3.2/) | 4.3.2 | BSD-2-Clause |
 | [ZXing-C++](https://pypi.org/project/zxing-cpp/3.2.1/) | 3.2.1 | Apache-2.0 |
@@ -62,10 +78,10 @@ The repository distributes source and a dependency lock. The wheels and optional
 
 ## Verification
 
-The local smoke covers the three-line invoice with freight, tax and discount, an invoice with unknown tax and currency, native PDF words and ruled tables, CSV and XLSX, EML attachment hashes, EAN-13, deterministic geometry and masks, and ordered contact sheets. The same smoke passed label and raster PDF OCR using an unprivileged extraction of Ubuntu's Tesseract 5.5.0 packages with English traineddata. The normal smoke reports that OCR is unavailable when the executable is absent. A separate CLI check ran invoice extraction through the public command and verified that a named pipe is rejected before parsing.
+The local smoke covers the three-line invoice with freight, tax and discount, an invoice with unknown tax and currency, native PDF words and ruled tables, CSV and XLSX, EML attachment hashes, and EAN-13. Imaging fixtures verify deterministic v1 geometry, v2 tonal controls and mask edits, exact-size framing, center straightening, alpha-subject bounds, AVIF and HEIF decoding, orientation metadata and ICC stripping, GrabCut source alignment, batch continuation, similarity candidates and ordered contact sheets. A separate synthetic perspective fixture produced identical v1 bytes with the previous editor. The same smoke passed label and raster PDF OCR using an unprivileged extraction of Ubuntu's Tesseract 5.5.0 packages with English traineddata. The normal smoke reports that OCR is unavailable when the executable is absent. A separate CLI check ran invoice extraction through the public command and verified that a named pipe is rejected before parsing.
 
 ## Boundaries and remaining evaluations
 
 Inputs must be regular files up to 24 MiB. PDF extraction has a page cap and bounded text projections. XLSX inspection limits expanded ZIP size and entry count without extracting entries to disk. Image reads cap decoded pixels, and contact sheets cap the number of sources. Linux runs impose CPU and address-space limits. For unknown or hostile inputs, run the toolbox inside an isolated process with read-only mounted inputs, a private output directory and limits on CPU, memory and wall time. Avoid opening documents in automated environments with access to secrets.
 
-Docling and PaddleOCR need layout/scan comparisons and a verified weight manifest. The first workflow uses pdfplumber, invoice2data and optional Tesseract. The workbench previews original PDFs with PDF.js through a private authenticated download. Model-based background selection with rembg needs rights and edge-quality verification. Sharp is a candidate for app-side thumbnails and is outside this Python editor. ImageMagick and ExifTool should be added only if concrete formats or metadata requirements exceed the present workflow. HEIC and animated or multipage images need format-specific support. Browser collection belongs in an isolated profile and remains separate from local parsing.
+Docling and PaddleOCR need layout/scan comparisons and a verified weight manifest. The first workflow uses pdfplumber, invoice2data and optional Tesseract. The workbench previews original PDFs with PDF.js through a private authenticated download. The optional model uses a pinned ONNX runtime directly to keep inference and model acquisition explicit. Sharp is a candidate for app-side thumbnails. ImageMagick and ExifTool are candidates for additional formats or metadata requirements. Animated or multipage images remain outside the photo editor. Browser collection belongs in an isolated profile and remains separate from local parsing.

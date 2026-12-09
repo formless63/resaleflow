@@ -1,107 +1,52 @@
 """Nondestructive local image diagnostics and recipe execution."""
 
 import io
-import json
+from functools import cache
 from importlib.metadata import version
+from math import ceil, cos, radians, sin
 
 from common import MAX_PIXELS, MIB, InvalidInput, read_file, receipt, write_new
+from image_recipe import validate_recipe
 
-IMAGE_FORMATS = ("JPEG", "PNG", "WEBP", "TIFF")
-COORDINATE = {"type": "number", "minimum": 0, "maximum": 1}
-POINT = {"type": "array", "items": COORDINATE, "minItems": 2, "maxItems": 2}
-
-
-def bounded_array(item, count):
-    return {"type": "array", "items": item, "minItems": count, "maxItems": count}
+IMAGE_FORMATS = ("JPEG", "PNG", "WEBP", "TIFF", "AVIF", "HEIF")
 
 
-RECIPE_SCHEMA = {
-    "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "type": "object",
-    "additionalProperties": False,
-    "required": ["schemaVersion", "sourceSha256"],
-    "properties": {
-        "schemaVersion": {"const": 1},
-        "sourceSha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
-        "crop": bounded_array(COORDINATE, 4),
-        "perspective": bounded_array(POINT, 4),
-        "rotation": {"enum": [0, 90, 180, 270]},
-        "exposureFactor": {"type": "number", "minimum": 0.7, "maximum": 1.3},
-        "maxDimension": {"type": "integer", "minimum": 64, "maximum": 4000},
-        "maskSha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
-    },
-}
+@cache
+def register_heif():
+    from pillow_heif import register_heif_opener
 
-
-def numbered_array(value, count):
-    return (
-        isinstance(value, list)
-        and len(value) == count
-        and all(type(number) in (int, float) and 0 <= number <= 1 for number in value)
+    register_heif_opener(
+        decode_threads=1, aux_images=False, depth_images=False, thumbnails=False
     )
 
 
-def hash_value(value):
-    return (
-        isinstance(value, str)
-        and len(value) == 64
-        and all(c in "0123456789abcdef" for c in value)
-    )
-
-
-def recipe_from(data):
-    recipe = json.loads(data)
-    if not isinstance(recipe, dict) or set(recipe) - RECIPE_SCHEMA["properties"].keys():
-        raise InvalidInput("Recipe must be a JSON object with recognized fields.")
-    if type(recipe.get("schemaVersion")) is not int or recipe["schemaVersion"] != 1:
-        raise InvalidInput("Recipe schemaVersion must be 1.")
-    if not hash_value(recipe.get("sourceSha256")):
-        raise InvalidInput("Recipe requires a lowercase source SHA-256 digest.")
-    if "maskSha256" in recipe and not hash_value(recipe["maskSha256"]):
-        raise InvalidInput("Recipe maskSha256 is invalid.")
-
-    crop = recipe.get("crop", [0, 0, 1, 1])
-    if not numbered_array(crop, 4) or crop[0] >= crop[2] or crop[1] >= crop[3]:
-        raise InvalidInput(
-            "crop must contain normalized [left, top, right, bottom] bounds."
-        )
-    quad = recipe.get("perspective", [[0, 0], [1, 0], [1, 1], [0, 1]])
-    if (
-        not isinstance(quad, list)
-        or len(quad) != 4
-        or not all(numbered_array(p, 2) for p in quad)
-    ):
-        raise InvalidInput("perspective must contain four ordered normalized corners.")
-    for index, a in enumerate(quad):
-        b, c = quad[(index + 1) % 4], quad[(index + 2) % 4]
-        cross = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0])
-        if cross < 0.0001:
-            raise InvalidInput(
-                "Perspective corners must form a clockwise convex quadrilateral."
-            )
-
-    rotation = recipe.get("rotation", 0)
-    if type(rotation) is not int or rotation not in (0, 90, 180, 270):
-        raise InvalidInput("rotation must be 0, 90, 180 or 270 degrees clockwise.")
-    factor = recipe.get("exposureFactor", 1)
-    if type(factor) not in (int, float) or not 0.7 <= factor <= 1.3:
-        raise InvalidInput("exposureFactor must be between 0.7 and 1.3.")
-    maximum = recipe.get("maxDimension", 4000)
-    if type(maximum) is not int or not 64 <= maximum <= 4000:
-        raise InvalidInput("maxDimension must be an integer from 64 to 4000.")
-    return recipe
-
-
-def load_image(data, *, as_mask=False):
+def load_image(data, *, as_mask=False, metadata=None):
     from PIL import Image, ImageCms, ImageOps
 
     if as_mask:
         formats = ("PNG",)
     else:
+        register_heif()
         formats = IMAGE_FORMATS
     with Image.open(io.BytesIO(data), formats=formats) as image:
         if image.width * image.height > MAX_PIXELS or max(image.size) > 16_000:
             raise InvalidInput("Image exceeds the pixel or dimension limit.")
+        if metadata is not None:
+            orientation = image.info.get("original_orientation") or image.getexif().get(
+                274
+            )
+            metadata.update(
+                {
+                    "format": image.format,
+                    "sourceWidth": image.width,
+                    "sourceHeight": image.height,
+                    "embeddedICC": bool(image.info.get("icc_profile")),
+                    "exifOrientation": orientation
+                    if type(orientation) is int and 1 <= orientation <= 8
+                    else 1,
+                    "bitDepth": image.info.get("bit_depth", 8),
+                }
+            )
         if getattr(image, "n_frames", 1) != 1:
             raise InvalidInput("Only single-frame images are supported.")
         if as_mask:
@@ -110,13 +55,16 @@ def load_image(data, *, as_mask=False):
             return image.convert("L")
 
         source = ImageOps.exif_transpose(image)
+        if source.width * source.height > MAX_PIXELS or max(source.size) > 16_000:
+            raise InvalidInput("Decoded image exceeds the pixel or dimension limit.")
         alpha = source.convert("RGBA").getchannel("A")
         profile = source.info.get("icc_profile")
-        if profile and source.mode != "CMYK":
-            colors = source.convert("RGB")
-        else:
-            colors = source
+        colors = source
         if profile:
+            if colors.mode == "LA":
+                colors = colors.convert("L")
+            elif colors.mode not in ("RGB", "L", "CMYK", "LAB"):
+                colors = colors.convert("RGB")
             colors = ImageCms.profileToProfile(
                 colors,
                 io.BytesIO(profile),
@@ -124,9 +72,66 @@ def load_image(data, *, as_mask=False):
                 outputMode="RGB",
             )
         colors = colors.convert("RGB")
+        nclx = source.info.get("nclx_profile")
+        if not profile and nclx:
+            primaries, transfer = (
+                nclx["color_primaries"],
+                nclx["transfer_characteristics"],
+            )
+            if metadata is not None:
+                metadata["colorPrimaries"] = primaries
+                metadata["transferCharacteristics"] = transfer
+            if (primaries, transfer) == (12, 13):
+                colors = display_p3_to_srgb(colors)
         colors.putalpha(alpha)
         colors.info.clear()
         return colors
+
+
+def display_p3_to_srgb(image):
+    import numpy as np
+    from PIL import Image
+
+    # Standard Display P3 and sRGB share D65 and the sRGB transfer curve.
+    matrix = np.array(
+        [
+            [1.224940, -0.224940, 0.0],
+            [-0.042057, 1.042057, 0.0],
+            [-0.019638, -0.078636, 1.098274],
+        ],
+        dtype=np.float32,
+    )
+    # Chunk the float working sets so phone-resolution originals fit the CLI's memory cap.
+    converted = Image.new("RGB", image.size)
+    encoded = np.arange(256, dtype=np.float32) / 255
+    transfer = np.where(
+        encoded <= 0.04045, encoded / 12.92, ((encoded + 0.055) / 1.055) ** 2.4
+    )
+    for top in range(0, image.height, 128):
+        strip = image.crop((0, top, image.width, min(image.height, top + 128)))
+        linear = (transfer[np.array(strip)] @ matrix.T).clip(0, 1)
+        output = np.where(
+            linear <= 0.0031308, linear * 12.92, 1.055 * linear ** (1 / 2.4) - 0.055
+        )
+        converted.paste(
+            Image.fromarray(np.rint(output * 255).astype(np.uint8)), (0, top)
+        )
+    return converted
+
+
+def source_warnings(metadata):
+    messages = []
+    if metadata.get("format") == "HEIF" and metadata.get("exifOrientation", 1) != 1:
+        messages.append(
+            "HEIF display follows container transforms. Compare orientation with the original photo."
+        )
+    primaries = metadata.get("colorPrimaries")
+    transfer = metadata.get("transferCharacteristics")
+    if primaries is not None and (primaries, transfer) not in ((1, 13), (12, 13)):
+        messages.append(
+            "Source color encoding is not calibrated by this tool. Review derivative color against the original."
+        )
+    return messages
 
 
 def visible_background(image):
@@ -143,7 +148,8 @@ def image_inspect(data):
     import numpy as np
     import zxingcpp
 
-    image = load_image(data)
+    metadata = {}
+    image = load_image(data, metadata=metadata)
     visible = visible_background(image)
     sample = visible.copy()
     sample.thumbnail((1024, 1024))
@@ -171,18 +177,25 @@ def image_inspect(data):
         "width": image.width,
         "height": image.height,
         "perceptualHash": str(imagehash.phash(sample)),
+        "image": metadata,
         "barcodes": barcodes,
         "quality": {
             "laplacianVariance": round(float(cv2.Laplacian(gray, cv2.CV_64F).var()), 3),
             "nearBlackFraction": round(float(np.mean(gray <= 4)), 5),
             "nearWhiteFraction": round(float(np.mean(gray >= 251)), 5),
+            "meanLuminance": round(float(gray.mean()), 3),
+            "sampledRgbMean": [
+                round(float(value), 3) for value in np.array(sample).mean((0, 1))
+            ],
+            "sampledResolution": {"width": sample.width, "height": sample.height},
         },
         "tools": {
             name: version(name)
             for name in ("opencv-python-headless", "ImageHash", "zxing-cpp", "Pillow")
         },
         "warnings": [
-            "Quality and similarity scores indicate candidates for human review."
+            "Quality and similarity scores indicate candidates for human review.",
+            *source_warnings(metadata),
         ],
     }
 
@@ -236,17 +249,9 @@ def png_bytes(image):
     return output.getvalue()
 
 
-def image_edit(data, recipe, mask_data, output):
-    from PIL import ImageChops, ImageEnhance
+def edit_geometry(image, recipe):
+    from PIL import Image
 
-    source = receipt(data)
-    if recipe["sourceSha256"] != source["sha256"]:
-        raise InvalidInput("Source bytes do not match the recipe digest.")
-    mask = receipt(mask_data) if mask_data is not None else None
-    if recipe.get("maskSha256") != (mask["sha256"] if mask else None):
-        raise InvalidInput("Mask bytes and recipe digest must match.")
-
-    image = load_image(data)
     if "perspective" in recipe:
         image = apply_perspective(image, recipe["perspective"])
     if "crop" in recipe:
@@ -263,35 +268,182 @@ def image_edit(data, recipe, mask_data, output):
     rotation = recipe.get("rotation", 0)
     if rotation:
         image = image.rotate(-rotation, expand=True)
-    if "exposureFactor" in recipe:
-        alpha = image.getchannel("A")
-        image = ImageEnhance.Brightness(image.convert("RGB")).enhance(
-            recipe["exposureFactor"]
-        )
-        image.putalpha(alpha)
-    if mask_data is not None:
-        transparency = load_image(mask_data, as_mask=True)
-        if transparency.size != image.size:
+    straighten = recipe.get("straightenDegrees", 0)
+    if straighten:
+        angle = abs(radians(straighten))
+        width = ceil(image.width * cos(angle) + image.height * sin(angle)) + 1
+        height = ceil(image.width * sin(angle) + image.height * cos(angle)) + 1
+        if width * height > MAX_PIXELS or max(width, height) > 16_000:
             raise InvalidInput(
-                "Mask must match the image dimensions after geometry and before resizing."
+                "Straightening this image exceeds the pixel or dimension limit."
             )
-        image.putalpha(ImageChops.multiply(image.getchannel("A"), transparency))
-    size = recipe.get("maxDimension", 4000)
-    image.thumbnail((size, size))
+        image = image.rotate(
+            -straighten, resample=Image.Resampling.BICUBIC, expand=True
+        )
+    return image
+
+
+def edit_tone(image, recipe):
+    from PIL import Image, ImageEnhance
+
+    if (
+        not {"whiteBalance", "exposureFactor", "contrastFactor", "saturationFactor"}
+        & recipe.keys()
+    ):
+        return image
+    alpha = image.getchannel("A")
+    colors = image.convert("RGB")
+    if "whiteBalance" in recipe:
+        bands = [
+            channel.point([min(255, round(value * gain)) for value in range(256)])
+            for channel, gain in zip(
+                colors.split(), recipe["whiteBalance"], strict=True
+            )
+        ]
+        colors = Image.merge("RGB", bands)
+    if "exposureFactor" in recipe:
+        colors = ImageEnhance.Brightness(colors).enhance(recipe["exposureFactor"])
+    if "contrastFactor" in recipe:
+        colors = ImageEnhance.Contrast(colors).enhance(recipe["contrastFactor"])
+    if "saturationFactor" in recipe:
+        colors = ImageEnhance.Color(colors).enhance(recipe["saturationFactor"])
+    colors.putalpha(alpha)
+    return colors
+
+
+def refine_mask(mask, controls):
+    from PIL import Image, ImageFilter
+
+    if "threshold" in controls:
+        threshold = controls["threshold"]
+        mask = mask.point([255 if pixel >= threshold else 0 for pixel in range(256)])
+    offset = controls.get("offset", 0)
+    if offset:
+        import cv2
+        import numpy as np
+
+        diameter = abs(offset) * 2 + 1
+        kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (diameter, diameter))
+        morph = cv2.dilate if offset > 0 else cv2.erode
+        mask = Image.fromarray(morph(np.array(mask), kernel))
+    if controls.get("feather"):
+        mask = mask.filter(ImageFilter.GaussianBlur(controls["feather"]))
+    return mask
+
+
+def correct_mask(mask, corrections):
+    from PIL import ImageDraw
+
+    draw = ImageDraw.Draw(mask)
+    for stroke in corrections:
+        radius = max(1, round(stroke["radius"] * min(mask.size)))
+        fill = 255 if stroke["mode"] == "restore" else 0
+        points = [
+            (round(x * (mask.width - 1)), round(y * (mask.height - 1)))
+            for x, y in stroke["points"]
+        ]
+        if len(points) > 1:
+            draw.line(points, fill=fill, width=2 * radius + 1)
+        for x, y in points:
+            draw.ellipse((x - radius, y - radius, x + radius, y + radius), fill=fill)
+    return mask
+
+
+def apply_alpha(image, mask_data, recipe):
+    from PIL import Image, ImageChops
+
+    corrections = recipe.get("maskCorrections", [])
+    if mask_data is None and not corrections:
+        return image
+    mask = (
+        Image.new("L", image.size, 255)
+        if mask_data is None
+        else load_image(mask_data, as_mask=True)
+    )
+    if mask.size != image.size:
+        raise InvalidInput(
+            "Mask must match the image dimensions after geometry and before resizing."
+        )
+
+    mask = refine_mask(mask, recipe.get("maskRefinement", {}))
+    mask = correct_mask(mask, corrections)
+    image.putalpha(ImageChops.multiply(image.getchannel("A"), mask))
+    return image
+
+
+def apply_framing(image, recipe):
+    from PIL import Image
+
+    frame = recipe.get("framing")
+    if frame is None:
+        size = recipe.get("maxDimension", 4000)
+        image.thumbnail((size, size))
+        return image
+
+    if frame.get("subject"):
+        subject = image.getchannel("A").getbbox()
+        if subject is None:
+            raise InvalidInput("Subject framing requires visible pixels.")
+        image = image.crop(subject)
+    width, height = frame["width"], frame["height"]
+    padding = frame.get("padding", 0)
+    image.thumbnail((width - 2 * padding, height - 2 * padding))
+    background = frame.get("background", "transparent")
+    canvas = Image.new(
+        "RGBA",
+        (width, height),
+        (0, 0, 0, 0) if background == "transparent" else background,
+    )
+    canvas.alpha_composite(
+        image, ((width - image.width) // 2, (height - image.height) // 2)
+    )
+    return canvas
+
+
+def image_edit(data, recipe, mask_data, output):
+    validate_recipe(recipe)
+    source = receipt(data)
+    if recipe["sourceSha256"] != source["sha256"]:
+        raise InvalidInput("Source bytes do not match the recipe digest.")
+    mask = receipt(mask_data) if mask_data is not None else None
+    if recipe.get("maskSha256") != (mask["sha256"] if mask else None):
+        raise InvalidInput("Mask bytes and recipe digest must match.")
+
+    metadata = {}
+    image = edit_geometry(load_image(data, metadata=metadata), recipe)
+    geometry = {"width": image.width, "height": image.height}
+    image = apply_framing(
+        apply_alpha(edit_tone(image, recipe), mask_data, recipe), recipe
+    )
     encoded = png_bytes(image)
     write_new(output, encoded)
-    return {
+
+    tools = {name: version(name) for name in ("Pillow", "opencv-python-headless")}
+    if metadata["format"] == "HEIF":
+        from pillow_heif import libheif_info
+
+        tools.update(
+            {
+                "pillow-heif": version("pillow-heif"),
+                "libheif": libheif_info()["libheif"],
+            }
+        )
+    result = {
         "source": source,
         "output": receipt(encoded),
         "mask": mask,
         "recipe": recipe,
         "width": image.width,
         "height": image.height,
-        "tools": {name: version(name) for name in ("Pillow", "opencv-python-headless")},
+        "tools": tools,
         "warnings": [
-            "Compare the derivative with the original and verify all merchandise defects remain visible."
+            "Compare the derivative with the original and verify all merchandise defects remain visible.",
+            *source_warnings(metadata),
         ],
     }
+    if recipe["schemaVersion"] == 2:
+        result["geometry"] = geometry
+    return result
 
 
 def contact_sheet(paths, output):

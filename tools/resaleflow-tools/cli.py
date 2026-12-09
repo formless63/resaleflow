@@ -26,13 +26,13 @@ from documents import (
     synthetic_invoice,
     tesseract_info,
 )
+from image_batch import MAX_BATCH_BYTES, edit_batch, group_images
+from image_recipe import MAX_RECIPE_BYTES, RECIPE_SCHEMA, recipe_from
 from imaging import (
-    RECIPE_SCHEMA,
     contact_sheet,
     image_edit,
     image_inspect,
     load_image,
-    recipe_from,
     visible_background,
 )
 
@@ -44,6 +44,7 @@ PACKAGES = {
     "openpyxl": "openpyxl",
     "pdfplumber": "pdfplumber",
     "Pillow": "PIL.Image",
+    "pillow-heif": "pillow_heif",
     "zxing-cpp": "zxingcpp",
 }
 
@@ -71,12 +72,37 @@ REGISTRY = {
         "result": "Source digest, text and word-level coordinates and confidence",
     },
     "image.edit": {
-        "summary": "Run a SHA-256-bound geometry, exposure and optional background transparency recipe.",
+        "summary": "Run a SHA-256-bound geometry, tone and background recipe with optional mask corrections.",
         "permission": "Local file read and private scratch write",
         "sideEffects": ["Creates one PNG at a new path"],
         "example": "image edit original.jpg --recipe edit.json --output derivative.png",
         "recipeSchema": RECIPE_SCHEMA,
         "result": "Source, output and optional mask digests and executed recipe",
+    },
+    "image.mask": {
+        "summary": "Generate a source-bound mask with rectangle-guided GrabCut or optional offline BiRefNet Lite.",
+        "permission": "Local file read and private scratch write",
+        "optional": [
+            "background-model Python extra",
+            "verified BiRefNet Lite ONNX weights",
+        ],
+        "sideEffects": ["Creates one PNG mask at a new path"],
+        "example": "image mask original.jpg --method grabcut --rectangle 0.15 0.15 0.85 0.85 --output mask.png",
+        "result": "Output mask digest and model provenance",
+    },
+    "image.batch": {
+        "summary": "Run up to 12 independent image recipes from a manifest.",
+        "permission": "Local file read and private scratch write",
+        "sideEffects": ["Creates one new PNG per successful manifest entry"],
+        "example": "image batch --manifest batch.json --input-dir inputs --output-dir derivatives",
+        "result": "Per-entry output receipt or error, with completed work retained",
+    },
+    "image.group": {
+        "summary": "Find exact and perceptual image duplicate candidates.",
+        "permission": "Local file read",
+        "sideEffects": [],
+        "example": "image group first.jpg second.png --distance 6",
+        "result": "Exact digest groups and near-duplicate candidate pairs in input order",
     },
     "image.contact-sheet": {
         "summary": "Assemble an ordered contact sheet of up to 24 local images.",
@@ -136,6 +162,26 @@ def parse_args():
     edit.add_argument("--recipe", type=Path, required=True)
     edit.add_argument("--mask", type=Path)
     edit.add_argument("--output", type=Path, required=True)
+    mask = actions.add_parser("mask")
+    mask.add_argument("file", type=Path)
+    mask.add_argument("--method", choices=["birefnet", "grabcut"], default="birefnet")
+    mask.add_argument(
+        "--rectangle", type=float, nargs=4, metavar=("LEFT", "TOP", "RIGHT", "BOTTOM")
+    )
+    mask.add_argument("--assets", type=Path)
+    mask.add_argument("--output", type=Path, required=True)
+    mask.add_argument("--recipe", type=Path)
+    mask.add_argument("--provider", choices=["cpu"])
+    mask.add_argument("--threads", type=int, choices=range(1, 5))
+    batch = actions.add_parser("batch")
+    batch.add_argument("--manifest", type=Path, required=True)
+    batch.add_argument("--input-dir", type=Path, required=True)
+    batch.add_argument("--output-dir", type=Path, required=True)
+    group = actions.add_parser("group")
+    group.add_argument("files", type=Path, nargs="+")
+    group.add_argument(
+        "--distance", type=int, choices=range(17), default=6, metavar="0..16"
+    )
     sheet = actions.add_parser("contact-sheet")
     sheet.add_argument("files", type=Path, nargs="+")
     sheet.add_argument("--output", type=Path, required=True)
@@ -171,12 +217,21 @@ def doctor():
             }
         except (subprocess.SubprocessError, OSError, IndexError):
             optional = {"status": "unhealthy"}
+    background_model = {"status": "unavailable"}
+    try:
+        importlib.import_module("onnxruntime")
+        background_model = {
+            "status": "runtime-available",
+            "version": version("onnxruntime"),
+        }
+    except (ImportError, OSError):
+        pass
     ready = all(item["status"] == "available" for item in packages.values())
     return (
         {
             "python": platform.python_version(),
             "packages": packages,
-            "optional": {"tesseract": optional},
+            "optional": {"tesseract": optional, "backgroundModel": background_model},
             "ready": ready,
         },
         0 if ready else 3,
@@ -214,12 +269,20 @@ def document_action(args):
 
 def image_action(args):
     if (
-        args.action in ("contact-sheet", "edit")
+        args.action in ("contact-sheet", "edit", "mask")
         and args.output.suffix.lower() != ".png"
     ):
         raise InvalidInput("Use a .png derivative output path.")
     if args.action == "contact-sheet":
         return contact_sheet(args.files, args.output)
+    if args.action == "batch":
+        return edit_batch(
+            read_file(args.manifest, limit=MAX_BATCH_BYTES),
+            args.input_dir,
+            args.output_dir,
+        )
+    if args.action == "group":
+        return group_images(args.files, args.distance)
     source = read_file(args.file)
     match args.action:
         case "inspect":
@@ -229,27 +292,67 @@ def image_action(args):
                 "source": receipt(source),
                 **ocr_image(visible_background(load_image(source)), args.language),
             }
+        case "mask":
+            recipe = (
+                recipe_from(read_file(args.recipe, limit=MAX_RECIPE_BYTES))
+                if args.recipe
+                else None
+            )
+            if args.method == "grabcut":
+                from image_masks import grabcut_mask
+
+                if args.rectangle is None or any(
+                    option is not None
+                    for option in (args.assets, args.provider, args.threads)
+                ):
+                    raise InvalidInput(
+                        "GrabCut requires --rectangle and uses the base image toolbox."
+                    )
+                return grabcut_mask(
+                    source, output=args.output, rectangle=args.rectangle, recipe=recipe
+                )
+
+            from segmentation import generate_mask
+
+            if args.assets is None or args.rectangle is not None:
+                raise InvalidInput(
+                    "BiRefNet requires --assets and does not accept --rectangle."
+                )
+            return generate_mask(
+                source,
+                output=args.output,
+                assets=args.assets,
+                provider=args.provider or "cpu",
+                threads=args.threads or 2,
+                recipe=recipe,
+            )
         case "edit":
-            recipe = recipe_from(read_file(args.recipe, limit=16_384))
+            recipe = recipe_from(read_file(args.recipe, limit=MAX_RECIPE_BYTES))
             mask = read_file(args.mask) if args.mask else None
             return image_edit(source, recipe, mask, args.output)
 
 
-def set_limits():
+def set_limits(*, background_model=False):
     # Set the numeric backend configuration before importing any parser or decoder.
     os.environ.update(
         OPENBLAS_NUM_THREADS="1", OMP_NUM_THREADS="1", OPENCV_FOR_THREADS_NUM="1"
     )
-    resource.setrlimit(resource.RLIMIT_CPU, (45, 45))
+    cpu_limit = 90 if background_model else 45
+    resource.setrlimit(resource.RLIMIT_CPU, (cpu_limit, cpu_limit))
     if sys.platform.startswith("linux"):
-        resource.setrlimit(resource.RLIMIT_AS, (1536 * MIB, 1536 * MIB))
+        memory_limit = (10 * 1024 if background_model else 1536) * MIB
+        resource.setrlimit(resource.RLIMIT_AS, (memory_limit, memory_limit))
     logging.disable(logging.CRITICAL)
 
 
 def main():
     try:
-        set_limits()
         args = parse_args()
+        set_limits(
+            background_model=args.command == "image"
+            and args.action == "mask"
+            and args.method == "birefnet"
+        )
         status = 0
         match args.command:
             case "doctor":
@@ -264,6 +367,8 @@ def main():
                 result = document_action(args)
             case "image":
                 result = image_action(args)
+                if args.action == "batch" and not result["complete"]:
+                    status = 4
             case "smoke":
                 from smoke import run
 
