@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { readFile, rm, writeFile } from 'node:fs/promises';
 const pkg = JSON.parse(await readFile('package.json', 'utf8'));
-assert.notEqual(pkg.name, 'tanstack-launchpad', 'Generated fixture only; root removal needs reviewed navigation/schema preservation.');
+assert.ok(!['tanstack-launchpad', 'resaleflow'].includes(pkg.name), 'Generated fixture only; root removal needs reviewed navigation/schema preservation.');
 // This runs before runtime deletion, but each actual provider callback deletes File UI before its retained-object read.
 const result = spawnSync('bun', ['scripts/storage-compat.ts'], { env: { ...process.env, STORAGE_SMOKE_SCRIPT: 'scripts/file-ui-retention.ts' }, stdio: 'inherit' });
 assert.equal(result.status, 0);
