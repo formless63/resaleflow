@@ -3,6 +3,7 @@ import { z } from "zod";
 export const projectPermissionSchema = z.enum(["read", "write"]);
 export const apiPermissionsSchema = z.object({
 	projects: z.array(projectPermissionSchema).default([]),
+	resaleflow: z.array(projectPermissionSchema).optional(),
 });
 
 export type ApiPermissions = z.infer<typeof apiPermissionsSchema>;

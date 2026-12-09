@@ -1,37 +1,13 @@
-# TanStack Start Full-Stack Starter
+# ResaleFlow
 
-## Container preview
+ResaleFlow is a private workbench for turning merchandise photos, invoices and other source material into evidence-backed listing proposals. Operators review results in the browser. An external coding agent uses the CLI and machine API to work with the same records. Loxep owns authoritative inventory and publication. ResaleFlow can prepare portable packages for use on its own.
 
-For a pull-only, private preview of the full 29-module reference application, use the [GHCR preview guide](docs/CONTAINER-PREVIEW.md). It includes PostgreSQL, explicit migrations, the worker and a local sign-in inbox; provider-backed features need their own configuration.
+- [Run the workbench locally or self-host](docs/RESALEFLOW-DEPLOYMENT.md)
+- [Effective product requirements and planning baseline](docs/RESALEFLOW-SPEC.md)
+- [Implementation status and verification ledger](docs/RESALEFLOW-STATUS.md)
+- [Workbench design and appearance](docs/RESALEFLOW-DESIGN.md)
 
-A deployable, provider-neutral TanStack Start and React starter with Bun, PostgreSQL/Drizzle, passwordless Better Auth, Tailwind CSS 4, shadcn conventions, Base UI where appropriate, Tabler Icons, Docker/Compose, CI, and optional reusable capabilities.
-
-The root repository is also a reference application. It intentionally enables all twenty-nine completed capabilities so installation, integration, and production paths stay exercised; a clean generated consumer receives capabilities only when it explicitly selects them.
-
-Acceptance verified on 2026-10-04: merged main `05fcf715483ef30bc56d5c1f40de77fed958baef` passed [all 31 hosted CI jobs](https://github.com/formless63/demo-starter-tanstack/actions/runs/37178672085), including the three identity capability lifecycles and the root application checks. Organizations, Authorization and Feature Flags are done, reference-enabled and opt-in (`defaultInstalled: false`). This records the tested implementation baseline; later changes still require their applicable checks.
-
-## Start your application
-
-The reference app includes a netlibs rich-text editor at `/rich-text-test`, private Markdown previews in Files, and a spreadsheet CSV layout in Projects Import / Export.
-
-On GitHub, choose **Use this template → Create a new repository**, then clone your new repository. It starts with all 29 reference capabilities enabled. Use onboarding to select the capabilities for your application.
-
-Provide existing requirements, design artifacts and skill libraries, then ask your coding agent to **onboard this project** using the [onboarding workflow](docs/PROJECT-ONBOARDING.md). Review the proposed docs, capability choices, appearance and skill adaptations before approving customization. The [starting guide](docs/STARTING-A-PROJECT.md) retains manual setup and removal paths.
-
-Versioned `.project` metadata describes downstream decisions; the reference remains uninitialized. `bun run project:check` and `project:status` validate/summarize it without network calls. [Appearance tooling](docs/APPEARANCE.md) safely vendors TweakCN/shadcn style JSON, generates semantic CSS, and supports persisted Light/Dark/System. It never executes a registry installer or silently downloads fonts. Bootstrap and appearance are baseline authoring tooling, not catalog capabilities. See [evaluation](docs/evaluations/PROJECT_BOOTSTRAP_EVALUATION.md) for contracts and verification.
-
-## Why this starter
-
-- Production-sensible defaults without a cloud-provider contract.
-- Native TanStack routes and server functions instead of a second HTTP framework.
-- Explicit, reviewed PostgreSQL migrations; startup never mutates schema.
-- Passwordless authentication with verified-email account linking.
-- A non-root Node production image and complete Compose release path.
-- Independently installable TanStack custom add-ons for optional capabilities.
-- PostgreSQL-backed tests, browser coverage, clean add-on fixtures, and container smoke verification.
-- Compact agent guidance and machine-readable capability governance.
-
-It is a strong starting point, not a claim that every application or hosting environment needs the same integrations.
+The full TanStack starter capabilities are retained with their existing contracts, development fixtures and migration history. The catalog below describes reusable infrastructure. The implementation ledger tracks the product workflows.
 
 ## Base stack
 
@@ -41,7 +17,7 @@ Baseline components are not optional capability modules. Future integrations in 
 
 ## Available capabilities
 
-`defaultInstalled` means a clean base/generated consumer receives the capability without explicitly selecting or installing it. Completed capabilities are optional by that definition, while this reference application enables all of them.
+`defaultInstalled` means a clean base/generated consumer receives the capability without explicitly selecting or installing it. Completed capabilities are optional by that definition, while the ResaleFlow checkout retains the full starter capability set.
 
 | Capability | Status | Default | Hard requirements | Purpose | Contract |
 | --- | --- | --- | --- | --- | --- |

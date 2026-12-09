@@ -68,7 +68,7 @@ if (env.MAGIC_LINK_ENABLED === "true") {
 			async sendMagicLink({ email, url }) {
 				try {
 					const content = renderMagicLinkEmail({
-						appName: "Launchpad",
+						appName: "ResaleFlow",
 						url,
 						appBaseUrl: env.APP_BASE_URL,
 					});
@@ -95,7 +95,7 @@ const organizationsAuthDatabase = createBoundedOrganizationAuthDatabase(
 	schema,
 );
 export const auth = betterAuth({
-	appName: "Launchpad",
+	appName: "ResaleFlow",
 	baseURL: env.APP_BASE_URL,
 	secret: env.BETTER_AUTH_SECRET,
 	database: createOrganizationsDrizzleAdapter(organizationsAuthDatabase.db),

@@ -26,7 +26,8 @@ function ApiKeysPage() {
 	const [creating, setCreating] = useState(false);
 	const [name, setName] = useState("");
 	const [permissions, setPermissions] = useState<ApiPermissions>({
-		projects: ["read"],
+		projects: [],
+		resaleflow: ["read"],
 	});
 	const [expiresInDays, setExpiresInDays] = useState<number | null>(null);
 	const [newSecret, setNewSecret] = useState<string | null>(null);
@@ -57,7 +58,7 @@ function ApiKeysPage() {
 			setNewSecret(result.secret);
 			setCreating(false);
 			setName("");
-			setPermissions({ projects: ["read"] });
+			setPermissions({ projects: [], resaleflow: ["read"] });
 			setExpiresInDays(null);
 			await refresh();
 		} catch {
@@ -79,12 +80,19 @@ function ApiKeysPage() {
 		}
 	};
 
-	const togglePermission = (permission: "read" | "write") => {
-		setPermissions((current) => ({
-			projects: current.projects.includes(permission)
-				? current.projects.filter((value) => value !== permission)
-				: [...current.projects, permission],
-		}));
+	const togglePermission = (
+		resource: "projects" | "resaleflow",
+		permission: "read" | "write",
+	) => {
+		setPermissions((current) => {
+			const selected = current[resource] ?? [];
+			return {
+				...current,
+				[resource]: selected.includes(permission)
+					? selected.filter((value) => value !== permission)
+					: [...selected, permission],
+			};
+		});
 	};
 
 	return (
@@ -158,7 +166,9 @@ function ApiKeysPage() {
 						/>
 					</label>
 					<fieldset>
-						<legend className="text-sm font-medium">Project permissions</legend>
+						<legend className="text-sm font-medium">
+							ResaleFlow permissions
+						</legend>
 						<div className="mt-2 flex flex-wrap gap-4">
 							{(["read", "write"] as const).map((permission) => (
 								<label
@@ -167,10 +177,14 @@ function ApiKeysPage() {
 								>
 									<input
 										type="checkbox"
-										checked={permissions.projects.includes(permission)}
-										onChange={() => togglePermission(permission)}
+										checked={
+											permissions.resaleflow?.includes(permission) ?? false
+										}
+										onChange={() => togglePermission("resaleflow", permission)}
 									/>
-									Projects: {permission}
+									{permission === "read"
+										? "Read workbench"
+										: "Change workbench"}
 								</label>
 							))}
 						</div>
@@ -195,7 +209,11 @@ function ApiKeysPage() {
 					<div className="flex gap-2">
 						<button
 							type="submit"
-							disabled={submitting || permissions.projects.length === 0}
+							disabled={
+								submitting ||
+								(!permissions.projects.length &&
+									!permissions.resaleflow?.length)
+							}
 							className="rounded-lg bg-primary px-4 py-2 text-primary-foreground disabled:opacity-50"
 						>
 							Create key
@@ -246,8 +264,8 @@ function ApiKeysPage() {
 									</code>
 									<p className="mt-3 text-xs text-muted-foreground">
 										Permissions:{" "}
-										{key.permissions?.projects?.join(", ") || "none"} · Created{" "}
-										{new Date(key.createdAt).toLocaleDateString()}
+										{key.permissions?.resaleflow?.join(", ") || "none"} ·
+										Created {new Date(key.createdAt).toLocaleDateString()}
 										{key.expiresAt
 											? ` · Expires ${new Date(key.expiresAt).toLocaleDateString()}`
 											: " · No expiration"}

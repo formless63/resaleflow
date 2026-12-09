@@ -1,4 +1,4 @@
-name: tanstack-launchpad
+name: resaleflow
 
 x-app-image: &app-image
   image: ${APP_IMAGE:-tanstack-launchpad:local}
@@ -51,6 +51,10 @@ x-jobs-environment: &jobs-environment
   STORAGE_FORCE_PATH_STYLE: ${STORAGE_FORCE_PATH_STYLE:-}
   STORAGE_PRESIGN_TTL_SECONDS: ${STORAGE_PRESIGN_TTL_SECONDS:-600}
   STORAGE_KEY_PREFIX: ${STORAGE_KEY_PREFIX:-}
+  RESALEFLOW_LOXEP_ORG: ${RESALEFLOW_LOXEP_ORG:-}
+  RESALEFLOW_LOXEP_ORIGIN: ${RESALEFLOW_LOXEP_ORIGIN:-}
+  RESALEFLOW_LOXEP_CONNECTION_ID: ${RESALEFLOW_LOXEP_CONNECTION_ID:-}
+  RESALEFLOW_LOXEP_TOKEN: ${RESALEFLOW_LOXEP_TOKEN:-}
   ORGANIZATIONS_CREATION_LIMIT: ${ORGANIZATIONS_CREATION_LIMIT:-10}
   ORGANIZATIONS_MEMBERSHIP_LIMIT: ${ORGANIZATIONS_MEMBERSHIP_LIMIT:-100}
   ORGANIZATIONS_INVITATION_LIMIT: ${ORGANIZATIONS_INVITATION_LIMIT:-100}
@@ -78,7 +82,7 @@ services:
   postgres:
     image: postgres:18.7-alpine
     environment: *database-environment
-    ports: ["${POSTGRES_PORT:-5432}:5432"]
+    ports: ["${POSTGRES_BIND_ADDRESS:-127.0.0.1}:${POSTGRES_PORT:-5432}:5432"]
     volumes: ["postgres-data:/var/lib/postgresql"]
     healthcheck:
       test:
@@ -89,6 +93,7 @@ services:
       interval: 2s
       timeout: 3s
       retries: 20
+    restart: unless-stopped
 
   migrate:
     <<: *app-image
@@ -170,7 +175,7 @@ services:
       STORAGE_FORCE_PATH_STYLE: ${STORAGE_FORCE_PATH_STYLE:-}
       STORAGE_PRESIGN_TTL_SECONDS: ${STORAGE_PRESIGN_TTL_SECONDS:-600}
       STORAGE_KEY_PREFIX: ${STORAGE_KEY_PREFIX:-}
-    ports: ["${APP_PORT:-3000}:3000"]
+    ports: ["${APP_BIND_ADDRESS:-127.0.0.1}:${APP_PORT:-3000}:3000"]
     healthcheck:
       test:
         [

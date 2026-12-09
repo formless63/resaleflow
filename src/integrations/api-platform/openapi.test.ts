@@ -18,7 +18,15 @@ describe("API Platform OpenAPI document", () => {
 	it("contains only deliberate external operations with unique IDs and security metadata", () => {
 		const document = createOpenApiDocument();
 		const paths = document.paths ?? {};
-		expect(Object.keys(paths)).toEqual(["/api/v1/projects"]);
+		expect(Object.keys(paths)).toEqual([
+			"/api/v1/projects",
+			"/api/v1/resaleflow/assets",
+			"/api/v1/resaleflow/evidence-read",
+			"/api/v1/resaleflow/evidence-write",
+			"/api/v1/resaleflow/read",
+			"/api/v1/resaleflow/workspaces",
+			"/api/v1/resaleflow/write",
+		]);
 		expect(paths["/api/auth/$"]).toBeUndefined();
 		expect(paths["/api/health"]).toBeUndefined();
 
@@ -30,7 +38,17 @@ describe("API Platform OpenAPI document", () => {
 		);
 		const operationIds = operations.map(({ operationId }) => operationId);
 		expect(new Set(operationIds).size).toBe(operationIds.length);
-		expect(operationIds).toEqual(["listProjects", "createProject"]);
+		expect(operationIds).toEqual([
+			"listProjects",
+			"createProject",
+			"resaleAssetDownload",
+			"resaleAssetUpload",
+			"resaleEvidenceRead",
+			"resaleEvidenceWrite",
+			"resaleRead",
+			"resaleWorkspaces",
+			"resaleWrite",
+		]);
 		expect(document.components?.securitySchemes?.ApiKeyAuth).toMatchObject({
 			type: "apiKey",
 			in: "header",

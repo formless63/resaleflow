@@ -1,12 +1,13 @@
 import { createDocument, type ZodOpenApiPathsObject } from "zod-openapi";
+import { workbenchOperations } from "#/features/resaleflow/api-contracts";
 import { apiOperations } from "./projects.contracts";
 
 export function createOpenApiDocument() {
 	const operationIds = new Set<string>();
 	const paths: ZodOpenApiPathsObject = {};
 
-	for (const operation of [...apiOperations].sort((a, b) =>
-		`${a.path}:${a.method}`.localeCompare(`${b.path}:${b.method}`),
+	for (const operation of [...apiOperations, ...workbenchOperations].sort(
+		(a, b) => `${a.path}:${a.method}`.localeCompare(`${b.path}:${b.method}`),
 	)) {
 		if (operationIds.has(operation.operationId)) {
 			throw new Error(`Duplicate API operationId: ${operation.operationId}`);
@@ -26,7 +27,9 @@ export function createOpenApiDocument() {
 										"application/json": { schema: response.schema },
 									},
 								}
-							: {}),
+							: response.binary
+								? { content: { "application/octet-stream": {} } }
+								: {}),
 					},
 				]),
 		);
@@ -50,13 +53,13 @@ export function createOpenApiDocument() {
 						},
 					}
 				: {}),
-			...(operation.requestBody
+			...(operation.requestBody || operation.binaryBody
 				? {
 						requestBody: {
 							required: true,
-							content: {
-								"application/json": { schema: operation.requestBody },
-							},
+							content: operation.requestBody
+								? { "application/json": { schema: operation.requestBody } }
+								: { "application/octet-stream": {} },
 						},
 					}
 				: {}),
@@ -69,11 +72,18 @@ export function createOpenApiDocument() {
 	return createDocument({
 		openapi: "3.1.1",
 		info: {
-			title: "Launchpad API",
+			title: "ResaleFlow API",
 			version: "1.0.0",
-			description: "Versioned external machine API for Launchpad applications.",
+			description:
+				"Versioned external machine API for the ResaleFlow workbench.",
 		},
-		tags: [{ name: "Projects", description: "User-owned project operations." }],
+		tags: [
+			{ name: "Projects", description: "Retained starter project operations." },
+			{
+				name: "ResaleFlow",
+				description: "Organization-scoped workbench operations.",
+			},
+		],
 		paths,
 		components: {
 			securitySchemes: {

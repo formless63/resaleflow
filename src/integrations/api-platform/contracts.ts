@@ -6,6 +6,7 @@ export type ApiMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 export type ApiResponseContract = {
 	description: string;
 	schema?: ZodType;
+	binary?: boolean;
 };
 
 export type ApiOperation = {
@@ -18,6 +19,7 @@ export type ApiOperation = {
 	pathParams?: ZodObject;
 	queryParams?: ZodObject;
 	requestBody?: ZodType;
+	binaryBody?: boolean;
 	responses: Record<number, ApiResponseContract>;
 	machineAuth: boolean;
 	permissions: ApiPermissionRequirement;

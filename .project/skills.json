@@ -1,0 +1,41 @@
+{
+	"schemaVersion": 1,
+	"entries": [
+		{
+			"name": "resaleflow-intake",
+			"source": "owner-mandate",
+			"classification": "adapt",
+			"decision": "adapted",
+			"approved": true,
+			"installedPath": ".agents/skills/resaleflow-intake/SKILL.md",
+			"notes": "Project-specific intake and source provenance workflow."
+		},
+		{
+			"name": "resaleflow-research",
+			"source": "owner-mandate",
+			"classification": "adapt",
+			"decision": "adapted",
+			"approved": true,
+			"installedPath": ".agents/skills/resaleflow-research/SKILL.md",
+			"notes": "Project-specific authorized sources and structured evidence workflow."
+		},
+		{
+			"name": "resaleflow-merchandising",
+			"source": "owner-mandate",
+			"classification": "adapt",
+			"decision": "adapted",
+			"approved": true,
+			"installedPath": ".agents/skills/resaleflow-merchandising/SKILL.md",
+			"notes": "Project-specific asset truthfulness and rights workflow."
+		},
+		{
+			"name": "resaleflow-handoff",
+			"source": "couchcad-workflow",
+			"classification": "adapt",
+			"decision": "adapted",
+			"approved": true,
+			"installedPath": ".agents/skills/resaleflow-handoff/SKILL.md",
+			"notes": "Adapted local request discovery and handoff pattern to the scoped CLI and private scratch projections."
+		}
+	]
+}

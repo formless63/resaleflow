@@ -1,0 +1,8 @@
+#!/usr/bin/env sh
+set -eu
+project=$(CDPATH='' cd -- "$(dirname -- "$0")/../tools/resaleflow-tools" && pwd)
+if [ ! -x "$project/.venv/bin/python" ]; then
+  printf '%s\n' '{"error":{"code":"not_configured","message":"Run uv sync --locked --project tools/resaleflow-tools before starting the toolbox."}}' >&2
+  exit 3
+fi
+exec "$project/.venv/bin/python" -E -s "$project/cli.py" "$@"

@@ -58,7 +58,7 @@ const runtimeEnv = { ...import.meta.env, ...process.env };
 export const env = createEnv({
 	server: serverSchemaFor(runtimeEnv.NODE_ENV),
 	clientPrefix: "VITE_",
-	client: { VITE_APP_NAME: z.string().min(1).default("Launchpad") },
+	client: { VITE_APP_NAME: z.string().min(1).default("ResaleFlow") },
 	runtimeEnv,
 	emptyStringAsUndefined: true,
 });

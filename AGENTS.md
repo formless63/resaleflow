@@ -22,3 +22,8 @@ Reusable capabilities and their relationships are tracked in `ROADMAP.md` and `c
 Downstream initialization uses `.agents/skills/project-onboarding/SKILL.md`; Search maintenance uses `.agents/skills/search-change/SKILL.md`; preserve domain authorization, exact PostgreSQL FTS/rank/cursor semantics and applied migration history. Appearance changes use `.agents/skills/appearance-change/SKILL.md`. Review existing materials and approved plans before customization. These workflows are baseline tooling, not capabilities.
 
 Identity policy maintenance uses `.agents/skills/identity-policy-change/SKILL.md`; preserve native dispatch/owner invariants, exact-scope transaction locks, fixed flag cohorts and retained migration history.
+
+## ResaleFlow
+- Read `docs/RESALEFLOW-SPEC.md` and `docs/RESALEFLOW-STATUS.md` for the product boundary, planning pin and verified implementation state.
+- For merchandise operations, follow `docs/RESALEFLOW-OPERATIONS.md` and the four ResaleFlow operational skills. Keep original evidence and private scratch files out of Git. Use app operations for writes.
+- Local tooling expects Node 26 and Bun. The pinned Python toolbox is optional. Run `./scripts/resaleflow-tools doctor` before relying on local document or image processing.

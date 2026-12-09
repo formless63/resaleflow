@@ -22,6 +22,7 @@ import { Route as ApiFlagsRouteImport } from './routes/api.flags'
 import { Route as ApiHealthRouteImport } from './routes/api/health'
 import { Route as ApiOpenapiDotjsonRouteImport } from './routes/api/openapi[.]json'
 import { Route as ApiTransfersStageRouteImport } from './routes/api/transfers-stage'
+import { Route as AppIndexRouteImport } from './routes/app.index'
 import { Route as AppApiKeysRouteImport } from './routes/app.api-keys'
 import { Route as AppFilesRouteImport } from './routes/app.files'
 import { Route as AppInvoicesRouteImport } from './routes/app.invoices'
@@ -36,9 +37,16 @@ import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiFilesSplatRouteImport } from './routes/api/files/$'
 import { Route as ApiOpsSummaryRouteImport } from './routes/api/ops/summary'
 import { Route as ApiV1ProjectsRouteImport } from './routes/api/v1/projects'
+import { Route as AppWorkbenchViewRouteImport } from './routes/app.workbench.$view'
 import { Route as ApiIntegrationsInvoiceNinjaActionRouteImport } from './routes/api/integrations/invoice-ninja/$action'
 import { Route as ApiIntegrationsMedusaSplatRouteImport } from './routes/api/integrations/medusa/$'
 import { Route as ApiIntegrationsStripeActionRouteImport } from './routes/api/integrations/stripe/$action'
+import { Route as ApiV1ResaleflowAssetsRouteImport } from './routes/api/v1/resaleflow.assets'
+import { Route as ApiV1ResaleflowEvidenceReadRouteImport } from './routes/api/v1/resaleflow.evidence-read'
+import { Route as ApiV1ResaleflowEvidenceWriteRouteImport } from './routes/api/v1/resaleflow.evidence-write'
+import { Route as ApiV1ResaleflowReadRouteImport } from './routes/api/v1/resaleflow.read'
+import { Route as ApiV1ResaleflowWorkspacesRouteImport } from './routes/api/v1/resaleflow.workspaces'
+import { Route as ApiV1ResaleflowWriteRouteImport } from './routes/api/v1/resaleflow.write'
 import { Route as ApiIntegrationsStripeWebhooksConnectionIdRouteImport } from './routes/api/integrations/stripe/webhooks/$connectionId'
 import { Route as ApiIntegrationsInvoiceNinjaWebhooksConnectionEventRouteImport } from './routes/api/integrations/invoice-ninja/webhooks/$connection.$event'
 
@@ -106,6 +114,11 @@ const ApiTransfersStageRoute = ApiTransfersStageRouteImport.update({
   id: '/api/transfers-stage',
   path: '/api/transfers-stage',
   getParentRoute: () => rootRouteImport,
+} as any)
+const AppIndexRoute = AppIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AppRoute,
 } as any)
 const AppApiKeysRoute = AppApiKeysRouteImport.update({
   id: '/api-keys',
@@ -177,6 +190,11 @@ const ApiV1ProjectsRoute = ApiV1ProjectsRouteImport.update({
   path: '/api/v1/projects',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AppWorkbenchViewRoute = AppWorkbenchViewRouteImport.update({
+  id: '/workbench/$view',
+  path: '/workbench/$view',
+  getParentRoute: () => AppRoute,
+} as any)
 const ApiIntegrationsInvoiceNinjaActionRoute =
   ApiIntegrationsInvoiceNinjaActionRouteImport.update({
     id: '/api/integrations/invoice-ninja/$action',
@@ -195,6 +213,39 @@ const ApiIntegrationsStripeActionRoute =
     path: '/api/integrations/stripe/$action',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiV1ResaleflowAssetsRoute = ApiV1ResaleflowAssetsRouteImport.update({
+  id: '/api/v1/resaleflow/assets',
+  path: '/api/v1/resaleflow/assets',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiV1ResaleflowEvidenceReadRoute =
+  ApiV1ResaleflowEvidenceReadRouteImport.update({
+    id: '/api/v1/resaleflow/evidence-read',
+    path: '/api/v1/resaleflow/evidence-read',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiV1ResaleflowEvidenceWriteRoute =
+  ApiV1ResaleflowEvidenceWriteRouteImport.update({
+    id: '/api/v1/resaleflow/evidence-write',
+    path: '/api/v1/resaleflow/evidence-write',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiV1ResaleflowReadRoute = ApiV1ResaleflowReadRouteImport.update({
+  id: '/api/v1/resaleflow/read',
+  path: '/api/v1/resaleflow/read',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiV1ResaleflowWorkspacesRoute =
+  ApiV1ResaleflowWorkspacesRouteImport.update({
+    id: '/api/v1/resaleflow/workspaces',
+    path: '/api/v1/resaleflow/workspaces',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiV1ResaleflowWriteRoute = ApiV1ResaleflowWriteRouteImport.update({
+  id: '/api/v1/resaleflow/write',
+  path: '/api/v1/resaleflow/write',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiIntegrationsStripeWebhooksConnectionIdRoute =
   ApiIntegrationsStripeWebhooksConnectionIdRouteImport.update({
     id: '/api/integrations/stripe/webhooks/$connectionId',
@@ -232,19 +283,26 @@ export interface FileRoutesByFullPath {
   '/app/projects': typeof AppProjectsRoute
   '/app/transfers': typeof AppTransfersRoute
   '/docs/api': typeof DocsApiRoute
+  '/app/': typeof AppIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/files/$': typeof ApiFilesSplatRoute
   '/api/ops/summary': typeof ApiOpsSummaryRoute
   '/api/v1/projects': typeof ApiV1ProjectsRoute
+  '/app/workbench/$view': typeof AppWorkbenchViewRoute
   '/api/integrations/invoice-ninja/$action': typeof ApiIntegrationsInvoiceNinjaActionRoute
   '/api/integrations/medusa/$': typeof ApiIntegrationsMedusaSplatRoute
   '/api/integrations/stripe/$action': typeof ApiIntegrationsStripeActionRoute
+  '/api/v1/resaleflow/assets': typeof ApiV1ResaleflowAssetsRoute
+  '/api/v1/resaleflow/evidence-read': typeof ApiV1ResaleflowEvidenceReadRoute
+  '/api/v1/resaleflow/evidence-write': typeof ApiV1ResaleflowEvidenceWriteRoute
+  '/api/v1/resaleflow/read': typeof ApiV1ResaleflowReadRoute
+  '/api/v1/resaleflow/workspaces': typeof ApiV1ResaleflowWorkspacesRoute
+  '/api/v1/resaleflow/write': typeof ApiV1ResaleflowWriteRoute
   '/api/integrations/stripe/webhooks/$connectionId': typeof ApiIntegrationsStripeWebhooksConnectionIdRoute
   '/api/integrations/invoice-ninja/webhooks/$connection/$event': typeof ApiIntegrationsInvoiceNinjaWebhooksConnectionEventRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
-  '/app': typeof AppRouteWithChildren
   '/charts-test': typeof ChartsTestRoute
   '/flow-test': typeof FlowTestRoute
   '/i18n-test': typeof I18nTestRoute
@@ -266,13 +324,21 @@ export interface FileRoutesByTo {
   '/app/projects': typeof AppProjectsRoute
   '/app/transfers': typeof AppTransfersRoute
   '/docs/api': typeof DocsApiRoute
+  '/app': typeof AppIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/files/$': typeof ApiFilesSplatRoute
   '/api/ops/summary': typeof ApiOpsSummaryRoute
   '/api/v1/projects': typeof ApiV1ProjectsRoute
+  '/app/workbench/$view': typeof AppWorkbenchViewRoute
   '/api/integrations/invoice-ninja/$action': typeof ApiIntegrationsInvoiceNinjaActionRoute
   '/api/integrations/medusa/$': typeof ApiIntegrationsMedusaSplatRoute
   '/api/integrations/stripe/$action': typeof ApiIntegrationsStripeActionRoute
+  '/api/v1/resaleflow/assets': typeof ApiV1ResaleflowAssetsRoute
+  '/api/v1/resaleflow/evidence-read': typeof ApiV1ResaleflowEvidenceReadRoute
+  '/api/v1/resaleflow/evidence-write': typeof ApiV1ResaleflowEvidenceWriteRoute
+  '/api/v1/resaleflow/read': typeof ApiV1ResaleflowReadRoute
+  '/api/v1/resaleflow/workspaces': typeof ApiV1ResaleflowWorkspacesRoute
+  '/api/v1/resaleflow/write': typeof ApiV1ResaleflowWriteRoute
   '/api/integrations/stripe/webhooks/$connectionId': typeof ApiIntegrationsStripeWebhooksConnectionIdRoute
   '/api/integrations/invoice-ninja/webhooks/$connection/$event': typeof ApiIntegrationsInvoiceNinjaWebhooksConnectionEventRoute
 }
@@ -301,13 +367,21 @@ export interface FileRoutesById {
   '/app/projects': typeof AppProjectsRoute
   '/app/transfers': typeof AppTransfersRoute
   '/docs/api': typeof DocsApiRoute
+  '/app/': typeof AppIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/files/$': typeof ApiFilesSplatRoute
   '/api/ops/summary': typeof ApiOpsSummaryRoute
   '/api/v1/projects': typeof ApiV1ProjectsRoute
+  '/app/workbench/$view': typeof AppWorkbenchViewRoute
   '/api/integrations/invoice-ninja/$action': typeof ApiIntegrationsInvoiceNinjaActionRoute
   '/api/integrations/medusa/$': typeof ApiIntegrationsMedusaSplatRoute
   '/api/integrations/stripe/$action': typeof ApiIntegrationsStripeActionRoute
+  '/api/v1/resaleflow/assets': typeof ApiV1ResaleflowAssetsRoute
+  '/api/v1/resaleflow/evidence-read': typeof ApiV1ResaleflowEvidenceReadRoute
+  '/api/v1/resaleflow/evidence-write': typeof ApiV1ResaleflowEvidenceWriteRoute
+  '/api/v1/resaleflow/read': typeof ApiV1ResaleflowReadRoute
+  '/api/v1/resaleflow/workspaces': typeof ApiV1ResaleflowWorkspacesRoute
+  '/api/v1/resaleflow/write': typeof ApiV1ResaleflowWriteRoute
   '/api/integrations/stripe/webhooks/$connectionId': typeof ApiIntegrationsStripeWebhooksConnectionIdRoute
   '/api/integrations/invoice-ninja/webhooks/$connection/$event': typeof ApiIntegrationsInvoiceNinjaWebhooksConnectionEventRoute
 }
@@ -337,19 +411,26 @@ export interface FileRouteTypes {
     | '/app/projects'
     | '/app/transfers'
     | '/docs/api'
+    | '/app/'
     | '/api/auth/$'
     | '/api/files/$'
     | '/api/ops/summary'
     | '/api/v1/projects'
+    | '/app/workbench/$view'
     | '/api/integrations/invoice-ninja/$action'
     | '/api/integrations/medusa/$'
     | '/api/integrations/stripe/$action'
+    | '/api/v1/resaleflow/assets'
+    | '/api/v1/resaleflow/evidence-read'
+    | '/api/v1/resaleflow/evidence-write'
+    | '/api/v1/resaleflow/read'
+    | '/api/v1/resaleflow/workspaces'
+    | '/api/v1/resaleflow/write'
     | '/api/integrations/stripe/webhooks/$connectionId'
     | '/api/integrations/invoice-ninja/webhooks/$connection/$event'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
-    | '/app'
     | '/charts-test'
     | '/flow-test'
     | '/i18n-test'
@@ -371,13 +452,21 @@ export interface FileRouteTypes {
     | '/app/projects'
     | '/app/transfers'
     | '/docs/api'
+    | '/app'
     | '/api/auth/$'
     | '/api/files/$'
     | '/api/ops/summary'
     | '/api/v1/projects'
+    | '/app/workbench/$view'
     | '/api/integrations/invoice-ninja/$action'
     | '/api/integrations/medusa/$'
     | '/api/integrations/stripe/$action'
+    | '/api/v1/resaleflow/assets'
+    | '/api/v1/resaleflow/evidence-read'
+    | '/api/v1/resaleflow/evidence-write'
+    | '/api/v1/resaleflow/read'
+    | '/api/v1/resaleflow/workspaces'
+    | '/api/v1/resaleflow/write'
     | '/api/integrations/stripe/webhooks/$connectionId'
     | '/api/integrations/invoice-ninja/webhooks/$connection/$event'
   id:
@@ -405,13 +494,21 @@ export interface FileRouteTypes {
     | '/app/projects'
     | '/app/transfers'
     | '/docs/api'
+    | '/app/'
     | '/api/auth/$'
     | '/api/files/$'
     | '/api/ops/summary'
     | '/api/v1/projects'
+    | '/app/workbench/$view'
     | '/api/integrations/invoice-ninja/$action'
     | '/api/integrations/medusa/$'
     | '/api/integrations/stripe/$action'
+    | '/api/v1/resaleflow/assets'
+    | '/api/v1/resaleflow/evidence-read'
+    | '/api/v1/resaleflow/evidence-write'
+    | '/api/v1/resaleflow/read'
+    | '/api/v1/resaleflow/workspaces'
+    | '/api/v1/resaleflow/write'
     | '/api/integrations/stripe/webhooks/$connectionId'
     | '/api/integrations/invoice-ninja/webhooks/$connection/$event'
   fileRoutesById: FileRoutesById
@@ -438,6 +535,12 @@ export interface RootRouteChildren {
   ApiIntegrationsInvoiceNinjaActionRoute: typeof ApiIntegrationsInvoiceNinjaActionRoute
   ApiIntegrationsMedusaSplatRoute: typeof ApiIntegrationsMedusaSplatRoute
   ApiIntegrationsStripeActionRoute: typeof ApiIntegrationsStripeActionRoute
+  ApiV1ResaleflowAssetsRoute: typeof ApiV1ResaleflowAssetsRoute
+  ApiV1ResaleflowEvidenceReadRoute: typeof ApiV1ResaleflowEvidenceReadRoute
+  ApiV1ResaleflowEvidenceWriteRoute: typeof ApiV1ResaleflowEvidenceWriteRoute
+  ApiV1ResaleflowReadRoute: typeof ApiV1ResaleflowReadRoute
+  ApiV1ResaleflowWorkspacesRoute: typeof ApiV1ResaleflowWorkspacesRoute
+  ApiV1ResaleflowWriteRoute: typeof ApiV1ResaleflowWriteRoute
   ApiIntegrationsStripeWebhooksConnectionIdRoute: typeof ApiIntegrationsStripeWebhooksConnectionIdRoute
   ApiIntegrationsInvoiceNinjaWebhooksConnectionEventRoute: typeof ApiIntegrationsInvoiceNinjaWebhooksConnectionEventRoute
 }
@@ -534,6 +637,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/api/transfers-stage'
       preLoaderRoute: typeof ApiTransfersStageRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/app/': {
+      id: '/app/'
+      path: '/'
+      fullPath: '/app/'
+      preLoaderRoute: typeof AppIndexRouteImport
+      parentRoute: typeof AppRoute
     }
     '/app/api-keys': {
       id: '/app/api-keys'
@@ -633,6 +743,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiV1ProjectsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/app/workbench/$view': {
+      id: '/app/workbench/$view'
+      path: '/workbench/$view'
+      fullPath: '/app/workbench/$view'
+      preLoaderRoute: typeof AppWorkbenchViewRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/api/integrations/invoice-ninja/$action': {
       id: '/api/integrations/invoice-ninja/$action'
       path: '/api/integrations/invoice-ninja/$action'
@@ -652,6 +769,48 @@ declare module '@tanstack/react-router' {
       path: '/api/integrations/stripe/$action'
       fullPath: '/api/integrations/stripe/$action'
       preLoaderRoute: typeof ApiIntegrationsStripeActionRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/v1/resaleflow/assets': {
+      id: '/api/v1/resaleflow/assets'
+      path: '/api/v1/resaleflow/assets'
+      fullPath: '/api/v1/resaleflow/assets'
+      preLoaderRoute: typeof ApiV1ResaleflowAssetsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/v1/resaleflow/evidence-read': {
+      id: '/api/v1/resaleflow/evidence-read'
+      path: '/api/v1/resaleflow/evidence-read'
+      fullPath: '/api/v1/resaleflow/evidence-read'
+      preLoaderRoute: typeof ApiV1ResaleflowEvidenceReadRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/v1/resaleflow/evidence-write': {
+      id: '/api/v1/resaleflow/evidence-write'
+      path: '/api/v1/resaleflow/evidence-write'
+      fullPath: '/api/v1/resaleflow/evidence-write'
+      preLoaderRoute: typeof ApiV1ResaleflowEvidenceWriteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/v1/resaleflow/read': {
+      id: '/api/v1/resaleflow/read'
+      path: '/api/v1/resaleflow/read'
+      fullPath: '/api/v1/resaleflow/read'
+      preLoaderRoute: typeof ApiV1ResaleflowReadRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/v1/resaleflow/workspaces': {
+      id: '/api/v1/resaleflow/workspaces'
+      path: '/api/v1/resaleflow/workspaces'
+      fullPath: '/api/v1/resaleflow/workspaces'
+      preLoaderRoute: typeof ApiV1ResaleflowWorkspacesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/v1/resaleflow/write': {
+      id: '/api/v1/resaleflow/write'
+      path: '/api/v1/resaleflow/write'
+      fullPath: '/api/v1/resaleflow/write'
+      preLoaderRoute: typeof ApiV1ResaleflowWriteRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/integrations/stripe/webhooks/$connectionId': {
@@ -681,6 +840,8 @@ interface AppRouteChildren {
   AppPaymentsRoute: typeof AppPaymentsRoute
   AppProjectsRoute: typeof AppProjectsRoute
   AppTransfersRoute: typeof AppTransfersRoute
+  AppIndexRoute: typeof AppIndexRoute
+  AppWorkbenchViewRoute: typeof AppWorkbenchViewRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
@@ -693,6 +854,8 @@ const AppRouteChildren: AppRouteChildren = {
   AppPaymentsRoute: AppPaymentsRoute,
   AppProjectsRoute: AppProjectsRoute,
   AppTransfersRoute: AppTransfersRoute,
+  AppIndexRoute: AppIndexRoute,
+  AppWorkbenchViewRoute: AppWorkbenchViewRoute,
 }
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
@@ -720,6 +883,12 @@ const rootRouteChildren: RootRouteChildren = {
     ApiIntegrationsInvoiceNinjaActionRoute,
   ApiIntegrationsMedusaSplatRoute: ApiIntegrationsMedusaSplatRoute,
   ApiIntegrationsStripeActionRoute: ApiIntegrationsStripeActionRoute,
+  ApiV1ResaleflowAssetsRoute: ApiV1ResaleflowAssetsRoute,
+  ApiV1ResaleflowEvidenceReadRoute: ApiV1ResaleflowEvidenceReadRoute,
+  ApiV1ResaleflowEvidenceWriteRoute: ApiV1ResaleflowEvidenceWriteRoute,
+  ApiV1ResaleflowReadRoute: ApiV1ResaleflowReadRoute,
+  ApiV1ResaleflowWorkspacesRoute: ApiV1ResaleflowWorkspacesRoute,
+  ApiV1ResaleflowWriteRoute: ApiV1ResaleflowWriteRoute,
   ApiIntegrationsStripeWebhooksConnectionIdRoute:
     ApiIntegrationsStripeWebhooksConnectionIdRoute,
   ApiIntegrationsInvoiceNinjaWebhooksConnectionEventRoute:
