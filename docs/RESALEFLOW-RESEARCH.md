@@ -10,7 +10,7 @@ The application uses these exact published MIT packages. The Bun lockfile record
 | `@formless63/provider-http` | 0.2.1 | Bounded provider transport and per-client eBay rate budget |
 | `@formless63/ebay-client` | 0.1.0 | Read-only eBay Browse asking evidence through app credentials |
 
-The starter already uses Netlibs S3 Storage and File Delivery for private asset handling, Messy Table for ambiguous tabular input and JSON Redact for logging. Its installed Viewer Core, Viewer PDF and Viewer Media packages are available for downstream preview work. Keep server domains responsible for authorization and private object access. The existing editor packages can remain dormant until a workbench flow needs them.
+The starter already uses Netlibs S3 Storage and File Delivery for private asset handling, Messy Table for ambiguous tabular input and JSON Redact for logging. Inbox PDF previews lazy-load its pinned Viewer Core, Viewer PDF 0.1.0 and PDF.js 6.5.438 in a browser worker. Viewer Media remains available for downstream preview work. Keep server domains responsible for authorization and private object access. The existing editor packages can remain dormant until a workbench flow needs them.
 
 ## Research
 

@@ -140,9 +140,13 @@ test("mixed intake, two-session handoff, exact human approval and portable ZIP",
 		const csv = Buffer.from(
 			supplierCsv.replace("Lamp stand", "ZX-42 bench meter"),
 		);
+		const pdf = await readFile(
+			"fixtures/resaleflow/synthetic-toolbox-invoice.pdf",
+		);
 		await page.getByLabel("Choose files", { exact: true }).setInputFiles([
 			{ name: "bench-meter.png", mimeType: "image/png", buffer: png },
 			{ name: "supplier.csv", mimeType: "text/csv", buffer: csv },
+			{ name: "invoice-proof.pdf", mimeType: "application/pdf", buffer: pdf },
 		]);
 		await page.getByRole("button", { name: "Save intake batch" }).click();
 		await expect(
@@ -168,6 +172,33 @@ test("mixed intake, two-session handoff, exact human approval and portable ZIP",
 				image.evaluate((element: HTMLImageElement) => element.naturalWidth),
 			)
 			.toBeGreaterThan(0);
+		await page
+			.getByRole("button", { name: "Preview invoice-proof.pdf" })
+			.click();
+		const pdfDialog = page.getByRole("dialog", {
+			name: "PDF preview of invoice-proof.pdf",
+		});
+		await expect(pdfDialog).toBeVisible();
+		await expect
+			.poll(async () => {
+				const canvas = pdfDialog.locator("canvas").first();
+				if (!(await canvas.count())) return false;
+				return canvas.evaluate((element: HTMLCanvasElement) => {
+					const context = element.getContext("2d");
+					if (!context || element.width < 20) return false;
+					return context
+						.getImageData(0, 0, element.width, element.height)
+						.data.some((value, index) => index % 4 !== 3 && value < 200);
+				});
+			})
+			.toBe(true);
+		if (process.env.RESALEFLOW_FIXTURE_SCREENSHOTS)
+			await page.screenshot({
+				path: "docs/screenshots/workbench-pdf.png",
+				animations: "disabled",
+			});
+		await pdfDialog.getByRole("button", { name: "Close preview" }).click();
+		await expect(pdfDialog).toBeHidden();
 		const batches = await okay("read", { action: "inbox.list" });
 		const batchId = batches.items[0].id as string;
 		const detail = await okay("read", { action: "inbox.inspect", id: batchId });

@@ -14,7 +14,14 @@ import {
 } from "@tabler/icons-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { type FormEvent, type ReactNode, useRef, useState } from "react";
+import {
+	type FormEvent,
+	lazy,
+	type ReactNode,
+	Suspense,
+	useRef,
+	useState,
+} from "react";
 import { AssetImage } from "./asset-image";
 import {
 	itemInput,
@@ -1071,31 +1078,66 @@ function BatchDetail({
 		</>
 	);
 }
+const PdfPreview = lazy(() => import("./pdf-preview"));
+
 function AssetTile({ asset, org }: { asset: Asset; org: string }) {
 	const image = ["image/jpeg", "image/png", "image/webp"].includes(
 		asset.mediaType,
 	);
-	const canPreview = image || asset.mediaType === "application/pdf";
+	const pdf = asset.mediaType === "application/pdf";
+	const [preview, setPreview] = useState(false);
+	const tile =
+		"flex aspect-[4/3] w-full items-center justify-center bg-muted/60 text-muted-foreground";
 	return (
 		<article className="min-w-0 overflow-hidden rounded-lg border bg-background">
-			<a
-				href={assetUrl(org, asset.id, !canPreview)}
-				target={canPreview ? "_blank" : undefined}
-				rel="noreferrer"
-				aria-label={`${canPreview ? "Preview" : "Download"} ${asset.name}`}
-				className="flex aspect-[4/3] items-center justify-center bg-muted/60 text-muted-foreground"
-			>
-				{image ? (
-					<AssetImage
-						key={asset.id}
-						src={assetUrl(org, asset.id)}
-						alt={asset.name}
-						className="h-full w-full object-contain"
-					/>
-				) : (
-					<IconFile size={26} />
-				)}
-			</a>
+			{pdf ? (
+				<>
+					<button
+						type="button"
+						className={tile}
+						aria-label={`Preview ${asset.name}`}
+						onClick={() => setPreview(true)}
+					>
+						<IconFile size={26} />
+					</button>
+					{preview && (
+						<Suspense
+							fallback={
+								<p role="status" className="p-2 text-xs">
+									Loading PDF preview…
+								</p>
+							}
+						>
+							<PdfPreview
+								source={assetUrl(org, asset.id)}
+								name={asset.name}
+								sizeBytes={asset.bytes}
+								onClose={() => setPreview(false)}
+							/>
+						</Suspense>
+					)}
+				</>
+			) : (
+				<a
+					href={assetUrl(org, asset.id, !image)}
+					target={image ? "_blank" : undefined}
+					rel="noreferrer"
+					aria-label={`${image ? "Preview" : "Download"} ${asset.name}`}
+					className={tile}
+				>
+					{image ? (
+						<AssetImage
+							key={asset.id}
+							src={assetUrl(org, asset.id)}
+							alt={asset.name}
+							className="h-full w-full object-contain"
+						/>
+					) : (
+						<IconFile size={26} />
+					)}
+				</a>
+			)}
+
 			<div className="space-y-1 p-2">
 				<p className="truncate text-xs font-semibold" title={asset.name}>
 					{asset.name}
