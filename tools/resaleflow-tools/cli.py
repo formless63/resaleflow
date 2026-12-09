@@ -99,6 +99,17 @@ REGISTRY = {
         "example": "image mask original.jpg --method grabcut --rectangle 0.15 0.15 0.85 0.85 --output mask.png",
         "result": "Output mask digest and model provenance",
     },
+    "image.sam2-mask": {
+        "summary": "Generate a source-bound grayscale mask from a box and foreground or background points.",
+        "permission": "Local file read and private scratch write",
+        "optional": [
+            "background-model Python extra",
+            "verified SAM 2.1 Hiera Tiny ONNX weights",
+        ],
+        "sideEffects": ["Creates one PNG mask at a new path"],
+        "example": "image sam2-mask original.jpg --assets private-models --prompts points.json --output mask.png",
+        "result": "Output mask digest and model, source, prompt and geometry provenance",
+    },
     "image.batch": {
         "summary": "Run up to 12 independent image recipes from a manifest.",
         "permission": "Local file read and private scratch write",
@@ -191,6 +202,14 @@ def parse_args():
     mask.add_argument("--recipe", type=Path)
     mask.add_argument("--provider", choices=["cpu"])
     mask.add_argument("--threads", type=int, choices=range(1, 5))
+    sam2 = actions.add_parser("sam2-mask")
+    sam2.add_argument("file", type=Path)
+    sam2.add_argument("--assets", type=Path, required=True)
+    sam2.add_argument("--prompts", type=Path, required=True)
+    sam2.add_argument("--output", type=Path, required=True)
+    sam2.add_argument("--recipe", type=Path)
+    sam2.add_argument("--provider", choices=["cpu"], default="cpu")
+    sam2.add_argument("--threads", type=int, choices=range(1, 5), default=2)
     batch = actions.add_parser("batch")
     batch.add_argument("--manifest", type=Path, required=True)
     batch.add_argument("--input-dir", type=Path, required=True)
@@ -245,6 +264,7 @@ def doctor():
         background_model = {
             "status": "runtime-available",
             "version": version("onnxruntime"),
+            "operations": ["image.mask:birefnet", "image.sam2-mask"],
         }
     except (ImportError, OSError):
         pass
@@ -291,7 +311,7 @@ def document_action(args):
 
 def image_action(args):
     if (
-        args.action in ("contact-sheet", "edit", "mask")
+        args.action in ("contact-sheet", "edit", "mask", "sam2-mask")
         and args.output.suffix.lower() != ".png"
     ):
         raise InvalidInput("Use a .png derivative output path.")
@@ -358,43 +378,85 @@ def image_action(args):
                 threads=args.threads or 2,
                 recipe=recipe,
             )
+        case "sam2-mask":
+            from sam2_segmentation import (
+                SAM2_MAX_PROMPT_BYTES,
+                generate_sam2_mask,
+                parse_sam2_prompts,
+            )
+
+            recipe = (
+                recipe_from(read_file(args.recipe, limit=MAX_RECIPE_BYTES))
+                if args.recipe
+                else None
+            )
+            prompts = parse_sam2_prompts(
+                read_file(args.prompts, limit=SAM2_MAX_PROMPT_BYTES)
+            )
+            return generate_sam2_mask(
+                source,
+                output=args.output,
+                assets=args.assets,
+                prompts=prompts,
+                provider=args.provider,
+                threads=args.threads,
+                recipe=recipe,
+            )
         case "edit":
             recipe = recipe_from(read_file(args.recipe, limit=MAX_RECIPE_BYTES))
             mask = read_file(args.mask) if args.mask else None
             return image_edit(source, recipe, mask, args.output)
 
 
-def set_limits(*, background_model=False):
+def tool_metadata(operation):
+    metadata = {"id": operation, **REGISTRY[operation]}
+    if operation == "image.sam2-mask":
+        from sam2_segmentation import SAM2_PROMPT_SCHEMA
+
+        metadata["promptSchema"] = SAM2_PROMPT_SCHEMA
+    return metadata
+
+
+def apply_limit(kind, limit):
+    current_soft, current_hard = resource.getrlimit(kind)
+    candidates = [
+        value
+        for value in (current_soft, current_hard, limit)
+        if value != resource.RLIM_INFINITY
+    ]
+    effective = min(candidates)
+    resource.setrlimit(kind, (effective, effective))
+
+
+def set_limits(args):
     # Set the numeric backend configuration before importing any parser or decoder.
     os.environ.update(
         OPENBLAS_NUM_THREADS="1", OMP_NUM_THREADS="1", OPENCV_FOR_THREADS_NUM="1"
     )
-    cpu_limit = 90 if background_model else 45
-    resource.setrlimit(resource.RLIMIT_CPU, (cpu_limit, cpu_limit))
+    cpu_seconds, memory_mib = 45, 1536
+    if args.command == "image":
+        if args.action == "mask" and args.method == "birefnet":
+            cpu_seconds, memory_mib = 90, 10 * 1024
+        elif args.action == "sam2-mask":
+            cpu_seconds, memory_mib = 60, 4 * 1024
+    apply_limit(resource.RLIMIT_CPU, cpu_seconds)
     if sys.platform.startswith("linux"):
-        memory_limit = (10 * 1024 if background_model else 1536) * MIB
-        resource.setrlimit(resource.RLIMIT_AS, (memory_limit, memory_limit))
+        apply_limit(resource.RLIMIT_AS, memory_mib * MIB)
     logging.disable(logging.CRITICAL)
 
 
 def main():
     try:
         args = parse_args()
-        set_limits(
-            background_model=args.command == "image"
-            and args.action == "mask"
-            and args.method == "birefnet"
-        )
+        set_limits(args)
         status = 0
         match args.command:
             case "doctor":
                 result, status = doctor()
             case "list":
-                result = {
-                    "tools": [{"id": key, **data} for key, data in REGISTRY.items()]
-                }
+                result = {"tools": [tool_metadata(operation) for operation in REGISTRY]}
             case "describe":
-                result = {"id": args.operation, **REGISTRY[args.operation]}
+                result = tool_metadata(args.operation)
             case "document":
                 result = document_action(args)
             case "image":

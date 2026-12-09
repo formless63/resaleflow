@@ -30,7 +30,7 @@ bun run resaleflow image edit original.heic --mask mask.png --recipe recipe.json
 bun run resaleflow upload <batch-id> listing.png 'Listing images' <original-id> recipe.json
 ```
 
-Use the source SHA-256 and mask SHA-256 in version 2 JSON. For an optional local model, follow the exact verified checkpoint setup in [Local background masks](RESALEFLOW-SEGMENTATION.md). Preserve an agent-created mask in the intake batch if a human needs to reopen the recipe with it. Use [stock media](RESALEFLOW-STOCK-MEDIA.md) for source, rights, retrieval date, and exact variant evidence. Grouping and image selection signals require review. Use the original's actual lossless rendition to review markings, age and wear.
+Use the source SHA-256 and mask SHA-256 in version 2 JSON. Start with GrabCut when the product separates cleanly from the background. For optional model-assisted CLI work, use automatic BiRefNet-lite or a SAM 2.1 box with correction points, following the exact checkpoint setup in [Local background masks](RESALEFLOW-SEGMENTATION.md). Preserve an agent-created mask in the intake batch if a human needs to reopen the recipe with it. Use [stock media](RESALEFLOW-STOCK-MEDIA.md) for source, rights, retrieval date, and exact variant evidence. Grouping and image selection signals require review. Use the original's actual lossless rendition to review markings, age and wear.
 
 To generate a square, white listing draft from a reviewed mask, use this recipe with the two actual digests returned by the tools. Set `subject` to false to keep the full original framing before fitting the canvas.
 
@@ -52,6 +52,6 @@ For phone-location privacy, choose a normalized derivative as the listing image.
 
 On the 320 × 213 synthetic HEIC, the rectangle-guided CLI mask took 0.30 s and 80,472 KiB peak RSS. The digest-bound render into a 640 × 640 frame took 0.19 s and 41,596 KiB. Both measurements include process startup on vivobo. The separate model benchmark reports a substantially larger CPU and memory requirement.
 
-This pass qualifies phone HEIC, AVIF, common single-frame raster inputs, EXIF and ICC handling, source and rendered digests, mask alignment and corrections, machine duplicate suggestions, and guarded stock approvals. It does not qualify automatic glass matting, HDR conversion, animation, multilayer TIFF, a second licensed neural model, GPU execution, visual embeddings, or general glare and lens correction. The studio currently handles batches one photo at a time. The CLI offers bounded batch execution.
+This pass qualifies phone HEIC, AVIF, common single-frame raster inputs, EXIF and ICC handling, source and rendered digests, mask alignment and corrections, machine duplicate suggestions, and guarded stock approvals. Open work includes automatic glass matting, HDR conversion, animation, multilayer TIFF, GPU execution, visual embeddings, and general glare and lens correction. The studio edits one photo at a time. The CLI offers bounded batch execution.
 
 See the [desktop studio](screenshots/image-studio-desktop.png), [phone comparison](screenshots/image-studio-mobile.png), and [stock library](screenshots/stock-media.png). These use original synthetic merchandise fixtures.

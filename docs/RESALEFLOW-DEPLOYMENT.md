@@ -50,6 +50,12 @@ Open [ResaleFlow](http://127.0.0.1:3000), request a link for a test address and 
 
 If ports are occupied, set explicit loopback ports for the dependencies and adjust the corresponding URLs in `.env.local`. Vite accepts an override via `bun run dev --port 3100 --strictPort`. Use explicit Compose project names for separate fixtures and preserve their volume identity across restarts. The starter storage helper starts only RustFS and explicitly creates its configured development bucket. Image and inbox data survive according to the storage and Mailpit configuration.
 
+### LAN fixture access
+
+For a synthetic workbench shared on a trusted LAN, set `APP_BASE_URL` to `http://<host-lan-ip>:3130` in the private environment and run `bun run dev --host 0.0.0.0 --port 3130 --strictPort`. Use that exact LAN address when opening the sign-in page and its link. Keep PostgreSQL, S3 and SMTP on their private or loopback interfaces. The test mail inbox contains usable links, so share it only with people who have access to the fixture.
+
+For optional image rendering, install the locked toolbox with `uv sync --locked --project tools/resaleflow-tools` and set `RESALEFLOW_IMAGE_TOOLBOX` to the trusted launcher’s absolute path. Restart the app to apply the setting. The [photography guide](RESALEFLOW-PHOTOGRAPHY.md) describes limits and the shared CLI recipe. Enabled model files are private CLI tooling.
+
 ## Self-hosted Compose
 
 The checked-in `compose.yaml` includes the app, PostgreSQL, the worker, and one-shot migrations. The database and application host bindings default to loopback. Run behind a private HTTPS reverse proxy or use HTTPS access controlled by your organization. Production Better Auth cookies require HTTPS. Set `APP_BASE_URL` to the exact external origin.
