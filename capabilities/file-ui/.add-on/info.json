@@ -1,0 +1,37 @@
+{
+  "id": "file-ui",
+  "name": "file-ui",
+  "displayName": "File UI",
+  "description": "Private bounded upload, idempotent atomic lifecycle and accessible file UI with caller-owned policy/metadata.",
+  "version": "1.0.0",
+  "type": "add-on",
+  "phase": "example",
+  "category": "other",
+  "modes": [
+    "file-router"
+  ],
+  "dependsOn": [
+    "object-storage"
+  ],
+  "author": "TanStack Launchpad",
+  "license": "MIT",
+  "packageAdditions": {
+    "dependencies": {
+      "@formless63/file-delivery": "0.1.0",
+      "@formless63/viewer-core": "0.1.0",
+      "@formless63/viewer-markdown": "0.2.0"
+    },
+    "scripts": {
+      "file-ui:unit": "bun scripts/file-ui-unit.ts",
+      "file-ui:protocol": "bun scripts/file-ui-protocol.ts",
+      "file-ui:compat": "bun scripts/file-ui-compat.ts",
+      "file-ui:browser": "bun scripts/file-ui-browser.tsx",
+      "file-ui:protocol:node": "bun build scripts/file-ui-protocol.ts --target=node --outfile=/tmp/file-ui-protocol-node.mjs && node /tmp/file-ui-protocol-node.mjs"
+    },
+    "devDependencies": {
+      "@playwright/test": "^1.65.2",
+      "vitest": "^5.1.2"
+    }
+  },
+  "envVars": []
+}

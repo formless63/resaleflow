@@ -1,0 +1,35 @@
+{
+  "id": "invoice-ninja",
+  "name": "invoice-ninja",
+  "displayName": "Invoice Ninja",
+  "description": "Scoped Invoice Ninja draft and read reconciliation with durable local Jobs receipts.",
+  "version": "0.1.0",
+  "type": "add-on",
+  "phase": "example",
+  "category": "other",
+  "modes": [
+    "file-router"
+  ],
+  "dependsOn": [
+    "postgres-jobs",
+    "webhooks"
+  ],
+  "author": "TanStack Launchpad",
+  "license": "MIT",
+  "packageAdditions": {
+    "dependencies": {
+      "@formless63/provider-http": "0.2.0",
+      "zod": "^4.3.6",
+      "drizzle-orm": "^0.45.1",
+      "@formless63/invoice-ninja-client": "0.1.0"
+    },
+    "devDependencies": {
+      "vitest": "^5.1.2"
+    },
+    "scripts": {
+      "invoice-ninja:unit": "bun test src/integrations/invoice-ninja",
+      "invoice-ninja:smoke": "bun scripts/invoice-ninja-database-fixture.ts",
+      "invoice-ninja:compat": "bun scripts/invoice-ninja-provider.ts"
+    }
+  }
+}

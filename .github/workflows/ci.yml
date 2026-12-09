@@ -1,0 +1,219 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  add-on-matrix:
+    runs-on: ubuntu-latest
+    outputs:
+      capabilities: ${{ steps.catalog.outputs.capabilities }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - id: catalog
+        run: |
+          capability_matrix=$(jq -c '[.capabilities[] | select((.status == "done" or .status == "in-progress") and .tanstackAddOn != null) | .id]' capabilities/catalog.json)
+          echo "capabilities=$capability_matrix" >> "$GITHUB_OUTPUT"
+
+  custom-add-ons:
+    needs: add-on-matrix
+    runs-on: ubuntu-latest
+    env:
+      ADD_ON_TEST_DATABASE_URL: postgresql://starter:starter@127.0.0.1:5432/starter
+      BETTER_AUTH_SECRET: add-on-ci-secret-with-at-least-32-characters
+      APP_BASE_URL: http://127.0.0.1:3000
+    services:
+      postgres:
+        image: postgres:18.7-alpine
+        env:
+          POSTGRES_DB: starter
+          POSTGRES_USER: starter
+          POSTGRES_PASSWORD: starter
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U starter -d starter"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 20
+    strategy:
+      fail-fast: false
+      matrix:
+        capability: ${{ fromJSON(needs.add-on-matrix.outputs.capabilities) }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.2.0
+        with: { node-version: 26.14.0 }
+      - uses: oven-sh/setup-bun@v2.2.0
+        with: { bun-version-file: package.json }
+      - name: Verify lifecycle runtime versions
+        run: |
+          node -e "if (process.versions.node.split('.')[0] !== '26') throw new Error('Lifecycle fixtures require Node 26'); console.log('Node ' + process.version)"
+          bun --version
+          bun --revision
+      - run: bun install --frozen-lockfile
+      - run: bun run add-ons:test ${{ matrix.capability }}
+
+  verify:
+    runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: postgresql://starter:starter@127.0.0.1:5432/starter
+      OPS_ADMIN_USER_IDS: ops-e2e-operator
+      BETTER_AUTH_SECRET: ci-only-secret-with-at-least-32-characters
+      APP_BASE_URL: http://127.0.0.1:3000
+      NODE_ENV: test
+      REALTIME_TRANSPORTS: sse,websocket
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.2.0
+        with: { node-version: 26.14.0 }
+      - uses: oven-sh/setup-bun@v2.2.0
+        with: { bun-version-file: package.json }
+      - name: Verify baseline runtime versions
+        run: |
+          node -e "if (process.versions.node.split('.')[0] !== '26') throw new Error('Baseline checks require Node 26'); console.log('Node ' + process.version)"
+          bun --version
+          bun --revision
+      - run: bun install --frozen-lockfile
+      - run: bun run agents:check
+      - run: bun run agents:test
+      - run: bun run capabilities:status
+      - run: bun run capabilities:check
+      - run: bun run data-table:typecheck
+      - run: bun run data-table:unit
+      - run: bun run rich-text:typecheck
+      - run: bun run rich-text:unit
+      - run: bun run file-ui:unit
+      - run: bun run file-ui:protocol
+      - run: bun run file-ui:protocol:node
+      - run: bun run file-ui:compat
+      - run: bun run pwa:unit
+      - run: bun run pwa:packaging
+      - run: bun run internationalization:router
+      - run: bun run internationalization:packaging
+      - run: bun run internationalization:typecheck
+      - run: bun run internationalization:unit
+      - run: bun run markdown-code:typecheck
+      - run: bun run markdown-code:unit
+      - run: bun run markdown-code:dom
+      - run: bun run flow-canvas:typecheck
+      - run: bun run flow-canvas:unit
+      - run: bun run flow-canvas:dom
+      - run: bun run project:check
+      - run: bun run project:status
+      - run: bun run theme:check
+      - name: Verify provider Compose inheritance
+        run: bun scripts/provider-compose-check.mjs
+      - run: docker compose build app
+      - run: bun run db:persistence:test
+      - run: docker compose up -d --wait postgres
+      - run: docker compose run --rm migrate
+      - run: bun run file-ui:database
+      - run: docker compose run --rm jobs-migrate
+      - run: bun run production:smoke
+      - run: docker compose run --rm worker node .output/notifications-smoke.mjs
+      - name: Verify combined Import and Ops on both real storage providers
+        run: |
+          bun run import-export:unit
+          bun run storage:abort
+          IMPORT_EXPORT_FIXTURE_SCRIPT=scripts/import-export-ops-fixture.ts bun run import-export:compat
+      - name: Verify Stripe local protocol and migration upgrades
+        run: |
+          bun run stripe:unit
+          bun run stripe:durable
+          bun run stripe:migrations
+          bun run stripe:worker
+      - run: bun run lint
+      - run: bun run typecheck
+      - run: bun run add-ons:test:composition
+      - run: bun run observability:smoke
+      - name: Verify ephemeral cache on actual Valkey and optional safe telemetry
+        run: |
+          bun run cache:unit
+          bun run cache:telemetry
+          bun build scripts/cache-smoke.ts --target=node --outfile=/tmp/cache-smoke.mjs
+          CACHE_COMPAT_NODE_SCRIPT=/tmp/cache-smoke.mjs bun run cache:compat
+          bun run realtime:cache
+      - name: Verify Node realtime transports and private notification delivery
+        run: |
+          bun run realtime:transport
+          bun run notifications:unit
+          bun run notifications:smoke
+          bun run notifications:compat
+          bun run notifications:delivery
+      - name: Verify both storage providers, optional reference telemetry and Garage UI
+        run: STORAGE_SMOKE_IMAGE=tanstack-launchpad:local STORAGE_SMOKE_SCRIPT=scripts/storage-reference-smoke.ts bun run storage:compat --garage-ui
+      - name: Verify SMTP, Chaos, Better Auth and production magic-link delivery
+        run: bun run email:compat --reference --production
+      # Generic capability tests also invoke installed real-browser reference fixtures.
+      - name: Provision Chromium before generic reference verification
+        run: bunx playwright install --with-deps chromium
+      - run: bun test
+      - run: bun run command-system:test
+      - run: bun run build
+      - run: bun run file-ui:http
+      - run: bun run file-ui:browser
+      - run: bun run add-ons:verify:reference pwa-offline
+      - run: bun run add-ons:verify:reference internationalization
+      - run: bun run add-ons:verify:reference markdown-code
+      - run: bun run test:e2e
+      - run: docker compose up -d worker
+      - run: docker compose up -d --wait app
+      - run: test "$(docker compose ps --status running --services worker)" = worker
+      - run: curl --fail --show-error http://127.0.0.1:3000/api/health | jq -e '.status == "ok" and .environment == "production" and .checks.database == "ok"'
+      - name: Verify container request correlation
+        run: |
+          curl --fail --show-error -D - -o /dev/null -H 'X-Request-ID: container-smoke' http://127.0.0.1:3000/api/health | grep -i 'x-request-id: container-smoke'
+      - run: curl --fail --show-error http://127.0.0.1:3000/api/openapi.json | jq -e '.openapi == "3.1.1"'
+      - run: curl --fail --show-error --output /dev/null http://127.0.0.1:3000/docs/api
+      - name: Verify production appearance and hydration
+        run: E2E_BASE_URL=http://127.0.0.1:3000 bun run test:e2e
+      - name: Verify pull-only preview and local magic-link login
+        env:
+          PREVIEW_IMAGE: tanstack-launchpad:local
+        run: node scripts/preview-smoke.mjs
+      - if: always()
+        run: docker compose down --volumes --remove-orphans
+
+  publish-preview:
+    name: Publish GHCR preview
+    needs: [verify, custom-add-ons]
+    if: github.event_name == 'workflow_dispatch' && github.repository == 'formless63/demo-starter-tanstack' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Derive lowercase image name
+        id: image
+        env:
+          REPOSITORY: ${{ github.repository }}
+        run: echo "name=ghcr.io/${REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64
+          push: true
+          tags: |
+            ${{ steps.image.outputs.name }}:latest
+            ${{ steps.image.outputs.name }}:sha-${{ github.sha }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.title=demo-starter-tanstack full reference preview
+          cache-from: type=gha,scope=preview
+          cache-to: type=gha,mode=max,scope=preview

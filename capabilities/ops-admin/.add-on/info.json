@@ -1,0 +1,42 @@
+{
+  "id": "ops-admin",
+  "name": "ops-admin",
+  "displayName": "Ops / Admin",
+  "description": "Read-only authenticated operational overview with explicit safe adapters.",
+  "version": "1.0.0",
+  "type": "add-on",
+  "phase": "example",
+  "category": "other",
+  "modes": [
+    "file-router"
+  ],
+  "dependsOn": [
+    "better-auth",
+    "drizzle"
+  ],
+  "author": "TanStack Launchpad",
+  "license": "MIT",
+  "packageAdditions": {
+    "scripts": {
+      "ops:unit": "vitest run src/integrations/ops-admin/ops.test.ts"
+    },
+    "devDependencies": {
+      "vitest": "5.1.2"
+    },
+    "dependencies": {
+      "@t3-oss/env-core": "^0.13.10",
+      "better-auth": "1.7.30",
+      "zod": "^4.3.6"
+    }
+  },
+  "envVars": [
+    {
+      "name": "OPS_ADMIN_USER_IDS",
+      "description": "Privileged server operator IDs; empty denies all.",
+      "required": false,
+      "secret": true,
+      "file": ".env.local",
+      "default": ""
+    }
+  ]
+}

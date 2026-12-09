@@ -1,0 +1,19 @@
+node_modules
+.DS_Store
+dist
+dist-ssr
+*.local
+.env
+.nitro
+.tanstack
+.wrangler
+.output
+.vinxi
+__unconfig*
+todos.json
+.claude/settings.local.json
+test-results
+playwright-report
+
+# Keep only the blank preview template; local preview secrets stay ignored.
+!.env.preview.example

@@ -1,0 +1,53 @@
+{
+	"projectName": "database-composition-clean-install",
+	"framework": "React",
+	"blank": true,
+	"packageManager": "bun",
+	"toolchain": "biome",
+	"capabilities": [
+		"jobs",
+		"api-platform",
+		"audit-log",
+		"search",
+		"notifications"
+	],
+	"addOnConfig": {
+		"drizzle": {
+			"database": "postgresql"
+		}
+	},
+	"reviewedSharedFiles": {
+		"drizzle.config.ts": "drizzle.config.ts",
+		"src/db/schema.ts": "fixtures/add-ons/database-composition-schema.txt",
+		"drizzle": "drizzle",
+		"scripts/database-composition-fixture.ts": "scripts/database-composition-fixture.ts",
+		"src/features/organizations/schema.ts": "src/features/organizations/schema.ts",
+		"src/integrations/organizations/schema.ts": "src/integrations/organizations/schema.ts",
+		"src/integrations/authorization/schema.ts": "src/integrations/authorization/schema.ts",
+		"src/integrations/feature-flags/schema.ts": "src/integrations/feature-flags/schema.ts"
+	},
+	"expectedOfficialAddOns": [
+		"drizzle",
+		"better-auth",
+		"postgres-jobs"
+	],
+	"expectedFiles": [
+		"src/integrations/audit-log/schema.ts",
+		"src/integrations/jobs/lifecycle.server.ts",
+		"src/integrations/search/schema.ts",
+		"src/integrations/notifications/schema.ts"
+	],
+	"verificationCommands": [
+		[
+			"bun",
+			"x",
+			"tsc",
+			"--noEmit"
+		],
+		[
+			"bun",
+			"scripts/database-composition-fixture.ts"
+		]
+	],
+	"build": true
+}

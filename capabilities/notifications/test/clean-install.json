@@ -1,0 +1,39 @@
+{
+  "projectName": "notifications-addon-clean-install",
+  "framework": "React",
+  "blank": true,
+  "packageManager": "bun",
+  "toolchain": "biome",
+  "expectedOfficialAddOns": [
+    "postgres-jobs"
+  ],
+  "forbiddenOfficialAddOns": [
+    "better-auth",
+    "observability",
+    "object-storage",
+    "email",
+    "audit-log",
+    "realtime"
+  ],
+  "expectedFiles": [
+    "src/integrations/notifications/notifications.server.ts",
+    "capabilities/notifications/CAPABILITY.md",
+    "docs/evaluations/NOTIFICATIONS_MODULE_EVALUATION.md",
+    "src/integrations/jobs/worker.server.ts",
+    "src/integrations/notifications/schema.ts",
+    "drizzle/0000_notifications.sql",
+    "fixtures/notifications-contract.json"
+  ],
+  "build": true,
+  "addOnConfig": {
+    "drizzle": {
+      "database": "postgresql"
+    }
+  },
+  "verificationCommands": [
+    [
+      "bun",
+      "scripts/notifications-clean-fixture.ts"
+    ]
+  ]
+}

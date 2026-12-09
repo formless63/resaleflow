@@ -1,0 +1,72 @@
+{
+  "projectName": "rich-text-addon-clean-install",
+  "framework": "React",
+  "blank": true,
+  "packageManager": "bun",
+  "toolchain": "biome",
+  "expectedOfficialAddOns": [],
+  "forbiddenOfficialAddOns": [
+    "drizzle",
+    "better-auth",
+    "postgres-jobs",
+    "search"
+  ],
+  "expectedFiles": [
+    "capabilities/rich-text/CAPABILITY.md",
+    "scripts/rich-text-browser.tsx",
+    "scripts/rich-text-client.tsx",
+    "scripts/rich-text-browser-checks.ts",
+    "scripts/rich-text-remove.ts",
+    "src/routes/rich-text-test.tsx",
+    "scripts/rich-text-html.ts",
+    "src/integrations/rich-text/NetlibsExample.tsx"
+  ],
+  "build": true,
+  "verificationCommands": [
+    [
+      "bun",
+      "x",
+      "tsc",
+      "--noEmit"
+    ],
+    [
+      "bun",
+      "x",
+      "playwright",
+      "install",
+      "chromium"
+    ],
+    [
+      "bun",
+      "run",
+      "rich-text:browser"
+    ]
+  ],
+  "postBuildVerificationCommands": [
+    [
+      "bun",
+      "scripts/rich-text-remove.ts"
+    ],
+    [
+      "bun",
+      "run",
+      "build"
+    ],
+    [
+      "bun",
+      "x",
+      "tsc",
+      "--noEmit"
+    ]
+  ],
+  "referenceVerification": {
+    "installedPath": "src/integrations/rich-text/NetlibsExample.tsx",
+    "commands": [
+      [
+        "bun",
+        "run",
+        "rich-text:unit"
+      ]
+    ]
+  }
+}
