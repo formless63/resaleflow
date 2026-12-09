@@ -349,7 +349,7 @@ export function Workbench({
 												aria-current={
 													selected === entry.id ? "true" : undefined
 												}
-												className={`flex w-full min-w-0 items-center justify-between gap-2 px-4 py-3 text-left hover:bg-accent/75 ${selected === entry.id && !creating ? "bg-accent" : ""}`}
+												className={`flex w-full min-w-0 items-center justify-between gap-2 px-4 py-3 text-left hover:bg-accent/75 ${selected === entry.id && !creating ? "bg-accent text-accent-foreground hover:bg-accent" : ""}`}
 												onClick={() => {
 													setCreating(false);
 													setError("");
@@ -485,6 +485,8 @@ export function Workbench({
 												canEdit={workspace.canEdit}
 												data={detail.data}
 												refresh={refresh}
+												save={save}
+												writeBusy={busy}
 											/>
 										)}
 									{selected &&
@@ -594,6 +596,21 @@ function WorkingFiles({
 						onChange={(e) => {
 							if (e.target.files) onFiles(e.target.files);
 							e.target.value = "";
+						}}
+					/>
+				</label>
+				<label className={`${secondary} sm:hidden`}>
+					Take photo
+					<input
+						type="file"
+						accept="image/*"
+						capture="environment"
+						aria-label="Take photo"
+						className="sr-only"
+						disabled={busy}
+						onChange={(event) => {
+							if (event.target.files) onFiles(event.target.files);
+							event.target.value = "";
 						}}
 					/>
 				</label>
@@ -812,11 +829,15 @@ function BatchDetail({
 	canEdit,
 	data,
 	refresh,
+	save,
+	writeBusy,
 }: {
 	org: string;
 	canEdit: boolean;
 	data: InboxDetail;
 	refresh: () => Promise<unknown>;
+	save: Save;
+	writeBusy: boolean;
 }) {
 	const [files, setFiles] = useState<UploadEntry[]>([]);
 	const [group, setGroup] = useState("");
@@ -825,6 +846,12 @@ function BatchDetail({
 	const [notice, setNotice] = useState("");
 	const [documentId, setDocumentId] = useState("");
 	const { batch, assets } = data;
+	const [selectedAssets, setSelectedAssets] = useState<string[]>([]);
+	const [itemForm, setItemForm] = useState<{
+		files: string[];
+		title: string;
+	}>();
+	const [createdItem, setCreatedItem] = useState<string>();
 	async function submit(event: FormEvent<HTMLFormElement>) {
 		event.preventDefault();
 		setBusy(true);
@@ -878,13 +905,95 @@ function BatchDetail({
 			</section>
 			{assets.length > 0 && (
 				<section className={card}>
-					<h3 className="mb-4 font-semibold">Batch files</h3>
+					<div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+						<h3 className="font-semibold">Batch files</h3>
+						{canEdit && (
+							<button
+								type="button"
+								className={secondary}
+								disabled={!selectedAssets.length}
+								onClick={() => {
+									const grouped = assets.filter((asset) =>
+										selectedAssets.includes(asset.id),
+									);
+									const title =
+										grouped[0]?.group &&
+										grouped.every((asset) => asset.group === grouped[0]?.group)
+											? grouped[0].group
+											: "";
+									setItemForm({ files: [...selectedAssets], title });
+								}}
+							>
+								Create item from selected files
+							</button>
+						)}
+					</div>
 					<div className="grid grid-cols-[repeat(auto-fill,minmax(125px,1fr))] gap-3">
 						{assets.map((asset) => (
-							<AssetTile key={asset.id} org={org} asset={asset} />
+							<div key={asset.id} className="min-w-0">
+								<AssetTile org={org} asset={asset} />
+								{canEdit && (
+									<label className="mt-1 flex items-center gap-1 text-xs text-muted-foreground">
+										<input
+											type="checkbox"
+											aria-label={`Select ${asset.name}`}
+											checked={selectedAssets.includes(asset.id)}
+											disabled={
+												selectedAssets.length >= 64 &&
+												!selectedAssets.includes(asset.id)
+											}
+											onChange={(event) => {
+												const checked = event.currentTarget.checked;
+												setSelectedAssets((current) =>
+													checked
+														? [...current, asset.id]
+														: current.filter((id) => id !== asset.id),
+												);
+											}}
+										/>{" "}
+										Select file
+									</label>
+								)}
+							</div>
 						))}
 					</div>
 				</section>
+			)}
+			{itemForm && (
+				<section className={card}>
+					<div className="mb-3 flex items-center justify-between">
+						<h3 className="font-semibold">Working item from selected files</h3>
+						<button
+							type="button"
+							className={secondary}
+							onClick={() => setItemForm(undefined)}
+						>
+							Cancel
+						</button>
+					</div>
+					<ItemForm
+						key={itemForm.files.join(",")}
+						org={org}
+						busy={writeBusy}
+						save={save}
+						starter={itemForm}
+						done={(id) => {
+							setSelectedAssets([]);
+							setItemForm(undefined);
+							setCreatedItem(id);
+						}}
+					/>
+				</section>
+			)}
+			{createdItem && (
+				<Link
+					to="/app/workbench/$view"
+					params={{ view: "items" }}
+					search={{ org, id: createdItem }}
+					className={secondary}
+				>
+					Open created item <IconArrowRight size={16} />
+				</Link>
 			)}
 			{assets.some((asset) => !asset.mediaType.startsWith("image/")) && (
 				<section className={card}>
@@ -1013,10 +1122,11 @@ function AssetTile({ asset, org }: { asset: Asset; org: string }) {
 function ItemForm({
 	org,
 	item,
+	starter,
 	busy,
 	save,
 	done,
-}: FormProps & { item?: Item }) {
+}: FormProps & { item?: Item; starter?: { title: string; files: string[] } }) {
 	const data = item?.data;
 	async function submit(event: FormEvent<HTMLFormElement>) {
 		event.preventDefault();
@@ -1030,6 +1140,10 @@ function ItemForm({
 				receipt: form.get("receipt"),
 				observations: string(form, "observations"),
 				assetIds: lines(string(form, "assets")),
+				invoiceLines: lines(string(form, "invoice-lines")).map((row) => {
+					const [reviewId, lineId, quantity] = row.split(/\s*\|\s*/u);
+					return { reviewId, lineId, quantity: Number(quantity) };
+				}),
 				inventoryReference: string(form, "inventory"),
 			});
 			return item
@@ -1056,7 +1170,7 @@ function ItemForm({
 					name="title"
 					required
 					maxLength={160}
-					defaultValue={data?.title}
+					defaultValue={data?.title ?? starter?.title}
 					className={fields}
 				/>
 			</Field>
@@ -1116,8 +1230,21 @@ function ItemForm({
 				<textarea
 					name="assets"
 					rows={3}
-					defaultValue={data?.assetIds.join("\n")}
+					defaultValue={(data?.assetIds ?? starter?.files)?.join("\n")}
 					placeholder="Find IDs under File details in Inbox"
+					className={fields}
+				/>
+			</Field>
+			<Field label="Invoice line links (review ID | line ID | quantity)">
+				<textarea
+					name="invoice-lines"
+					rows={2}
+					defaultValue={data?.invoiceLines
+						?.map(
+							(link) => `${link.reviewId} | ${link.lineId} | ${link.quantity}`,
+						)
+						.join("\n")}
+					placeholder="One ordered line per row. Link the source document above."
 					className={fields}
 				/>
 			</Field>
@@ -1984,11 +2111,7 @@ function ProposalPanel({
 					revision={proposal.revision}
 				/>
 			)}
-			<PricingPanel
-				price={proposal.data.price ?? undefined}
-				currency={proposal.data.currency}
-				cost={proposal.data.cost ?? undefined}
-			/>
+
 			{editing && (
 				<section className={card}>
 					<h3 className="mb-4 font-semibold">Edit proposal</h3>
@@ -2051,6 +2174,11 @@ function ProposalPanel({
 					)}
 				</section>
 			)}
+			<PricingPanel
+				price={proposal.data.price ?? undefined}
+				currency={proposal.data.currency}
+				cost={proposal.data.cost ?? undefined}
+			/>
 			<section className={card}>
 				<h3 className="mb-3 font-semibold">Revision history</h3>
 				<ul className="divide-y">

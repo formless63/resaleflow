@@ -15,6 +15,9 @@ const optionalText = (max: number) =>
 	z.string().trim().max(max).refine(safeText, "Use valid text.").default("");
 const revision = z.number().int().min(1).max(2147483646);
 export const maxAssetBytes = 16 * 1024 * 1024;
+export const maxPackageAssetBytes = 64 * 1024 * 1024;
+export const maxPackageManifestBytes = 256 * 1024;
+export const maxPackageAssets = 80;
 export const money = z.string().regex(/^(0|[1-9]\d{0,11})(\.\d{1,4})?$/);
 export const currency = z.string().regex(/^[A-Z]{3}$/);
 const webUrl = z
@@ -49,6 +52,22 @@ export const assetDownloadQuery = z.strictObject({
 	download: z.literal("1").optional(),
 });
 
+export const invoiceLineLink = z.strictObject({
+	reviewId: id,
+	lineId: text(100),
+	quantity: z.int().min(1).max(100000),
+});
+export const packageInvoiceLine = invoiceLineLink.extend({
+	assetId: id,
+	documentHash: z.string().regex(/^[0-9a-f]{64}$/),
+	reviewHash: z.string().regex(/^[0-9a-f]{64}$/),
+	supplierName: z.string().nullable(),
+	documentNumber: z.string().nullable(),
+	description: z.string(),
+	orderedQuantity: z.int().positive(),
+	currencyCode: currency.nullable(),
+	unitPrice: z.string().nullable(),
+});
 export const itemInput = z.strictObject({
 	title: text(160),
 	sku: optionalText(80),
@@ -57,6 +76,7 @@ export const itemInput = z.strictObject({
 	receipt: z.enum(["ordered", "received", "verified", "unknown"]),
 	observations: optionalText(8000),
 	assetIds: z.array(id).max(64).default([]),
+	invoiceLines: z.array(invoiceLineLink).max(32).optional(),
 	inventoryReference: optionalText(160),
 });
 export const assignment = z.discriminatedUnion("kind", [
@@ -132,6 +152,7 @@ export const listingPackageSchema = z.strictObject({
 	itemRevision: revision,
 	item: itemInput,
 	listing: proposalInput,
+	acquisitionLines: z.array(packageInvoiceLine).max(32).optional(),
 	assets: z
 		.array(
 			z.strictObject({
@@ -140,10 +161,12 @@ export const listingPackageSchema = z.strictObject({
 				name: text(240),
 				mediaType: text(100),
 				bytes: z.number().int().positive().max(maxAssetBytes),
+				originalId: id.optional(),
+				recipe: text(4000).optional(),
 			}),
 		)
 		.min(1)
-		.max(80),
+		.max(maxPackageAssets),
 });
 export type ListingPackage = z.infer<typeof listingPackageSchema>;
 

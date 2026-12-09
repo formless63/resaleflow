@@ -43,3 +43,10 @@ The transport returns a retry classification and any valid `Retry-After` for sup
 ## Receiver acceptance
 
 The [transport fixture](../src/features/resaleflow/loxep.test.ts) verifies ZIP and asset hashes on a synthetic HTTP receiver, identical receipt replay after a dropped response, conflicts for changed bytes or preconditions, expected-revision header propagation, transient responses, forbidden destinations, redirect refusal and bounded receipt validation. The replay state in this fixture is in memory. Before enabling production delivery, extend verification to durable receiver restart and replay, stale revision after manual edit, cross-entity inventory rejection, unsupported schema, corrupt image hash, reordered image array, wrong currency, unreceived invoice and a partial receipt. Verify no source retry silently creates inventory, overwrites a changed remote revision or publishes a listing. Real Loxep qualification requires its own disposable database and scoped synthetic connection. No source-side smoke test establishes Loxep deployment or publication support.
+
+
+## ResaleFlow sender checkpoint
+
+The proposal detail panel exposes a private delivery preview, explicit human confirmation and stored attempts for each authorized revision. Environment configuration pairs one organization ID with a server-owned HTTPS origin, connection ID and bearer credential. Retry reuses the same expected revision, digest and idempotency key. Temporary failures, active leases and accepted receipts are persisted. Package assembly reads the exact approved manifest and verifies every asset hash. Acquisition references include verified source and review hashes, ordered line IDs and the approved allocation quantity. See [operations](RESALEFLOW-OPERATIONS.md).
+
+The ResaleFlow transport was qualified against a real synthetic loopback receiver. An independent PostgreSQL/RustFS test exercised the durable sender, including serialization, an interrupted first send, byte-identical retry and retained acceptance. Loxep must implement this endpoint, inventory reconciliation, staged storage and callbacks before live integration.

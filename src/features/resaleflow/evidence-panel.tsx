@@ -558,6 +558,9 @@ function AssetInvoices({
 						{review.document.documentNumber ?? "Document number unknown"}
 					</p>
 					<p className="text-muted-foreground">Receipt unverified</p>
+					<p className="break-all text-xs text-muted-foreground">
+						Review ID <code>{reviewId}</code>
+					</p>
 					<dl className="grid grid-cols-2 gap-2 tabular-nums">
 						<div>
 							<dt>Reported total</dt>
@@ -580,7 +583,12 @@ function AssetInvoices({
 								key={line.id}
 								className="flex justify-between gap-2 px-2 py-1"
 							>
-								<span>{line.description}</span>
+								<span>
+									{line.description}{" "}
+									<code className="text-xs text-muted-foreground">
+										{line.id}
+									</code>
+								</span>
 								<span>
 									{line.orderedQuantity === null
 										? "Unknown"

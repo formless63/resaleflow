@@ -82,11 +82,11 @@ function AppShell() {
 					</div>
 				</div>
 			</header>
-			<div className="grid min-h-[calc(100vh-3.5rem)] md:grid-cols-[196px_minmax(0,1fr)]">
-				<aside className="border-b bg-background p-3 md:border-r md:border-b-0">
+			<div className="grid min-h-[calc(100vh-3.5rem)] grid-cols-[minmax(0,1fr)] md:grid-cols-[196px_minmax(0,1fr)]">
+				<aside className="min-w-0 border-b bg-background p-3 md:border-r md:border-b-0">
 					<nav
 						aria-label="Workbench"
-						className="flex gap-1 overflow-x-auto md:flex-col"
+						className="grid grid-cols-2 gap-1 sm:flex md:flex-col"
 					>
 						{navigation.map(([view, label, Icon]) => (
 							<Link

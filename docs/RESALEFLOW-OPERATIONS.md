@@ -45,3 +45,17 @@ bun run resaleflow package-validate .resaleflow/work/listing.zip
 A downloaded package includes the approved manifest and exact source and listing image bytes referenced by that revision. Inspect acquisition evidence before sharing a package outside your organization. Export uses bounded Store-method ZIP entries with UUID-based paths and verifies every member's length and SHA-256. Validation accepts the Store-method package produced by ResaleFlow. CLI file writes require a new path and use mode 0600. JSON manifest validation checks shape while ZIP validation checks bytes.
 
 See the [toolbox guide](RESALEFLOW-TOOLS.md) for the pinned document and imaging environment and the [research guide](RESALEFLOW-RESEARCH.md) for deterministic research and economics.
+
+## Deterministic research
+
+Use `product-extract <metadata.json> <retained-content-file>` on an HTML or supported catalog file obtained with source permission. Metadata includes `format`, `url`, and an ISO `observedAt` timestamp. Extraction produces local structured source evidence and flags image rights as unverified. `comps-summarize <comparables.json>` consumes a native Netlibs comparable array and keeps asking and sold evidence separate.
+
+`ebay-ask <research-packet-or-export.json> <query> [task-id]` calls the official eBay Browse API. Set `RESALEFLOW_EBAY_ENVIRONMENT` to `sandbox` or `production`, supply application credentials as `RESALEFLOW_EBAY_CLIENT_ID` and `RESALEFLOW_EBAY_CLIENT_SECRET`, and optionally set `RESALEFLOW_EBAY_MARKETPLACE`. The command returns a Netlibs result for manual review and submission under `evidence-write`. It fetches active listings and reports them as asking evidence. Only the explicit command reads these credentials.
+
+## Link acquisition evidence and deliver an approved revision
+
+From an intake batch, select source files and choose **Create item from selected files**. Review the invoice in the batch's acquisition panel. To associate a line, keep its original asset linked and enter `review ID | line ID | quantity` in the item editor. Record receipt and observed condition separately. ResaleFlow checks total linked quantities across current working records for the same source digest and line ID. Correcting or splitting a link creates item revisions. Reviewers should retain the same stable line IDs when correcting extracted evidence.
+
+An approved listing ZIP freezes source assets, original image and edit lineage, ordered listing images, the item and proposal revisions, and linked invoice line IDs, digests and evidence fields. Check the bundle before external sharing. Portable exports work without Loxep credentials.
+
+To enable optional delivery, provision a Loxep receiver and set the four `RESALEFLOW_LOXEP_*` values in the server environment. That configuration applies to one selected organization. The receiver must be on a named HTTPS origin and accept the contract in [Loxep receiving requirements](RESALEFLOW-LOXEP.md). The proposal shows the destination, size and approved revision before a human confirms. Pending and failed attempts are retained. Retry from the same revision and connection after any eligible failure. There is no automatic delivery scheduler in this checkpoint.

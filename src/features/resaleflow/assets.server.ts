@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
+import { z } from "zod";
 import { ApiHttpError } from "#/integrations/api-platform/responses";
 import { getApplicationStorage } from "#/lib/storage.server";
 import { type AssetInput, maxAssetBytes } from "./contracts";
@@ -131,6 +132,21 @@ export async function uploadAsset(
 		eq(intakeObjects.sha256, sha256),
 	);
 	let staged: { id: string; key: string } | undefined;
+	let recipeSource: string | undefined;
+	if (originalId) {
+		try {
+			recipeSource = z
+				.looseObject({
+					schemaVersion: z.literal(1),
+					sourceSha256: z.string().regex(/^[0-9a-f]{64}$/),
+				})
+				.parse(JSON.parse(recipe)).sourceSha256;
+		} catch {
+			invalid(
+				"A derivative recipe requires schema version 1 and the original SHA-256.",
+			);
+		}
+	}
 	const existing = await scoped(actor, organizationId, true, async (tx) => {
 		if (originalId) {
 			const [original] = await assetsByIds(tx, organizationId, [originalId]);
@@ -142,6 +158,8 @@ export async function uploadAsset(
 			) {
 				invalid("Choose an original image from this batch for the derivative.");
 			}
+			if (recipeSource !== original.sha256)
+				conflict("The recipe digest does not match the selected original.");
 			if (original.sha256 === sha256)
 				invalid("The derivative is identical to its original.");
 		}

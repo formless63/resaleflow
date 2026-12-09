@@ -1,8 +1,13 @@
 import { unzipSync, zipSync } from "fflate";
-import { type ListingPackage, listingPackageSchema } from "./contracts";
+import {
+	type ListingPackage,
+	listingPackageSchema,
+	maxPackageAssetBytes,
+	maxPackageManifestBytes,
+} from "./contracts";
 
-const limit = 64 * 1024 * 1024;
-const manifestLimit = 256 * 1024;
+const limit = maxPackageAssetBytes;
+const manifestLimit = maxPackageManifestBytes;
 const manifestFile = "listing-package.json";
 const pathFor = (id: string) => `assets/${id}`;
 const assetPath = /^assets\/[0-9a-f-]{36}$/i;
@@ -22,8 +27,66 @@ function verifyReferences(manifest: ListingPackage) {
 		...manifest.item.assetIds,
 		...manifest.listing.images.map(({ assetId }) => assetId),
 	]);
+	const files = new Map(manifest.assets.map((entry) => [entry.assetId, entry]));
+	for (const asset of manifest.assets) {
+		if (!asset.originalId && !asset.recipe) continue;
+		const original = asset.originalId ? files.get(asset.originalId) : null;
+		if (
+			!asset.recipe ||
+			!original ||
+			original.originalId ||
+			original.assetId === asset.assetId
+		) {
+			throw new Error(
+				"A derivative requires its retained original and edit recipe.",
+			);
+		}
+		const recipe: unknown = JSON.parse(asset.recipe);
+		if (
+			!recipe ||
+			typeof recipe !== "object" ||
+			!("sourceSha256" in recipe) ||
+			recipe.sourceSha256 !== original.sha256
+		) {
+			throw new Error(
+				"A derivative recipe does not match its retained original.",
+			);
+		}
+		required.add(original.assetId);
+	}
+
 	if (ids.size !== required.size || [...required].some((id) => !ids.has(id)))
 		throw new Error("Manifest asset references are incomplete or unexpected.");
+	const links = manifest.item.invoiceLines ?? [];
+	const acquisition = manifest.acquisitionLines ?? [];
+	const linked = new Map(
+		links.map((link) => [
+			JSON.stringify([link.reviewId, link.lineId]),
+			link.quantity,
+		]),
+	);
+	const listed = new Set<string>();
+	const assetsById = new Map(
+		manifest.assets.map((entry) => [entry.assetId, entry.sha256]),
+	);
+	if (linked.size !== links.length || acquisition.length !== links.length)
+		throw new Error("Invoice line references are incomplete or duplicated.");
+	for (const line of acquisition) {
+		const key = JSON.stringify([line.reviewId, line.lineId]);
+		if (
+			listed.has(key) ||
+			linked.get(key) !== line.quantity ||
+			line.quantity > line.orderedQuantity ||
+			!manifest.item.assetIds.includes(line.assetId) ||
+			assetsById.get(line.assetId) !== line.documentHash
+		) {
+			throw new Error(
+				"Invoice line provenance does not match the item and package media.",
+			);
+		}
+		listed.add(key);
+	}
+
 	if (
 		manifest.listing.images.some(
 			(image) =>
@@ -37,6 +100,11 @@ function verifyReferences(manifest: ListingPackage) {
 	}
 	if (manifest.assets.reduce((total, asset) => total + asset.bytes, 0) > limit)
 		throw new Error("Package exceeds the 64 MiB uncompressed asset limit.");
+}
+export function validateListingManifest(raw: unknown) {
+	const manifest = listingPackageSchema.parse(raw);
+	verifyReferences(manifest);
+	return manifest;
 }
 async function verifyAsset(
 	asset: ListingPackage["assets"][number],
@@ -52,8 +120,7 @@ export async function createListingZip(
 	raw: unknown,
 	fetchAsset: (asset: ListingPackage["assets"][number]) => Promise<Uint8Array>,
 ) {
-	const manifest = listingPackageSchema.parse(raw);
-	verifyReferences(manifest);
+	const manifest = validateListingManifest(raw);
 	const json = new TextEncoder().encode(JSON.stringify(manifest, null, 2));
 	if (json.byteLength > manifestLimit)
 		throw new Error("Manifest is too large.");
@@ -95,10 +162,9 @@ export async function validateListingZip(bytes: Uint8Array) {
 	});
 	const json = archive[manifestFile];
 	if (!json) throw new Error("Package manifest is missing.");
-	const manifest = listingPackageSchema.parse(
+	const manifest = validateListingManifest(
 		JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(json)),
 	);
-	verifyReferences(manifest);
 	if (names.size !== manifest.assets.length + 1)
 		throw new Error("ZIP contains unreferenced files.");
 	for (const asset of manifest.assets)

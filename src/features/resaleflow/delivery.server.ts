@@ -11,6 +11,7 @@ import {
 	type LoxepConnection,
 	type LoxepDeliveryResult,
 	loxepIdempotencyKey,
+	loxepReceiverUrl,
 } from "./loxep.server";
 import { createListingZip } from "./packages";
 import { proposalReviews, proposals } from "./schema";
@@ -37,17 +38,8 @@ function configured(organizationId: string): LoxepConnection | undefined {
 		token: process.env.RESALEFLOW_LOXEP_TOKEN,
 	});
 	if (!parsed.success) return;
-	const url = new URL(parsed.data.origin);
-	if (
-		url.username ||
-		url.password ||
-		url.pathname !== "/" ||
-		url.search ||
-		url.hash ||
-		url.port
-	)
-		return;
-	return { ...parsed.data, origin: url.origin };
+	const endpoint = loxepReceiverUrl(parsed.data);
+	return endpoint ? { ...parsed.data, origin: endpoint.origin } : undefined;
 }
 
 type DeliveryInput = z.infer<typeof deliveryInput>;
@@ -161,9 +153,17 @@ export async function sendApprovedPackage(
 		) {
 			return { done: deliveryView(existing) } as const;
 		}
-		const {
-			rows: [clock],
-		} = await tx.execute<{ now: Date }>(sql`select clock_timestamp() as now`);
+		const [clock] = await tx
+			.select({
+				now: sql<Date>`clock_timestamp()`.mapWith(proposalReviews.createdAt),
+			})
+			.from(proposalReviews)
+			.where(
+				and(
+					eq(proposalReviews.proposalId, input.proposalId),
+					eq(proposalReviews.revision, input.revision),
+				),
+			);
 		if (
 			(existing?.status === "sending" && existing.leaseUntil > clock.now) ||
 			(existing?.retryAfter && existing.retryAfter > clock.now)

@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "sourceSha256": "13712fd516df8a621b8437a9cf3d263584c4d0e9f59755e75e97e730f66f62e3",
+  "crop": [
+    0.1,
+    0.2,
+    0.9,
+    0.8
+  ],
+  "maxDimension": 520
+}

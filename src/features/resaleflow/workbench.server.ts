@@ -12,10 +12,14 @@ import { OrganizationError } from "#/integrations/organizations/validation";
 import {
 	type ItemInput,
 	listingPackageSchema,
+	maxPackageAssetBytes,
+	maxPackageAssets,
+	maxPackageManifestBytes,
 	type ProposalInput,
 	type ReadCommand,
 	type WriteCommand,
 } from "./contracts";
+import { invoiceReviews } from "./evidence-schema";
 import {
 	intakeAssets,
 	intakeBatches,
@@ -192,8 +196,47 @@ export async function assetsByIds(
 	const byId = new Map(rows.map((row) => [row.id, row]));
 	return ids.map((id) => byId.get(id) ?? notFound());
 }
-export function readiness(item: ItemInput, proposal: ProposalInput) {
+function proposalAssetIds(item: ItemInput, proposal: ProposalInput) {
+	return [
+		...new Set([
+			...proposal.images.map((image) => image.assetId),
+			...item.assetIds,
+		]),
+	];
+}
+async function proposalAssets(
+	tx: Transaction,
+	organizationId: string,
+	item: ItemInput,
+	proposal: ProposalInput,
+) {
+	const ids = proposalAssetIds(item, proposal);
+	const set = new Set(ids);
+	const current = await assetsByIds(tx, organizationId, ids);
+	const extra = new Set(
+		current.flatMap((asset) =>
+			asset.originalId && !set.has(asset.originalId) ? [asset.originalId] : [],
+		),
+	);
+	return [...current, ...(await assetsByIds(tx, organizationId, [...extra]))];
+}
+function readiness(
+	item: ItemInput,
+	proposal: ProposalInput,
+	assets: Awaited<ReturnType<typeof proposalAssets>>,
+) {
 	const blockers: string[] = [];
+	if (assets.length > maxPackageAssets)
+		blockers.push(
+			"Keep the approved package within 80 files including original photos.",
+		);
+	if (
+		assets.reduce((total, asset) => total + asset.bytes, 0) >
+		maxPackageAssetBytes
+	)
+		blockers.push(
+			"The approved package must fit within 64 MiB of source files and listing images.",
+		);
 	if (!proposal.description || !proposal.category)
 		blockers.push("Add a description and category.");
 	if (!proposal.condition || !proposal.conditionEvidence)
@@ -405,7 +448,11 @@ export async function readWorkbench(actor: Actor, command: ReadCommand) {
 					item,
 					versions,
 					reviews,
-					blockers: readiness(item.data, row.data),
+					blockers: readiness(
+						item.data,
+						row.data,
+						await proposalAssets(tx, organizationId, item.data, row.data),
+					),
 					canReview: !actor.keyId && role !== "member",
 				};
 			}
@@ -591,9 +638,107 @@ async function changeRequest(
 	return requestView(updated, actor);
 }
 
+async function linkedInvoiceLines(
+	tx: Transaction,
+	organizationId: string,
+	item: ItemInput,
+) {
+	if (!item.invoiceLines?.length) return [];
+	const reviewIds = [
+		...new Set(item.invoiceLines.map((link) => link.reviewId)),
+	];
+	const reviews = await tx
+		.select()
+		.from(invoiceReviews)
+		.where(
+			and(
+				eq(invoiceReviews.organizationId, organizationId),
+				inArray(invoiceReviews.id, reviewIds),
+			),
+		);
+	const byId = new Map(reviews.map((review) => [review.id, review]));
+	const keys = new Set<string>();
+	return item.invoiceLines.map((link) => {
+		const record = byId.get(link.reviewId);
+		if (!record || !item.assetIds.includes(record.assetId))
+			invalid(
+				"Link the original document asset before assigning its invoice line.",
+			);
+		const document = record.review.document;
+		const line = document.lines.find((line) => line.id === link.lineId);
+		if (!line?.orderedQuantity || link.quantity > line.orderedQuantity)
+			invalid(
+				"The invoice line is missing a usable ordered quantity or is over-assigned.",
+			);
+		const key = JSON.stringify([document.source.sha256, line.id]);
+		if (keys.has(key))
+			invalid("Assign each source invoice line only once per item.");
+		keys.add(key);
+		return {
+			...link,
+			assetId: record.assetId,
+			documentHash: document.source.sha256,
+			reviewHash: record.inputHash,
+			supplierName: document.supplier?.name ?? null,
+			documentNumber: document.documentNumber,
+			description: line.description,
+			orderedQuantity: line.orderedQuantity,
+			currencyCode: document.currency?.code ?? null,
+			unitPrice: line.unitPrice,
+		};
+	});
+}
+
+async function checkInvoiceQuantities(
+	tx: Transaction,
+	organizationId: string,
+	itemId: string,
+	lines: Awaited<ReturnType<typeof linkedInvoiceLines>>,
+) {
+	if (!lines.length) return;
+	const hashes = [...new Set(lines.map((line) => line.documentHash))];
+	const { rows } = await tx.execute<{
+		source_hash: string;
+		line_id: string;
+		allocated: string;
+	}>(sql`
+    select review.review #>> '{document,source,sha256}' as source_hash,
+      link.value->>'lineId' as line_id, sum((link.value->>'quantity')::integer)::text as allocated
+    from ${workingItems} as item
+    cross join lateral jsonb_array_elements(coalesce(item.data->'invoiceLines', '[]'::jsonb)) as link(value)
+    join ${invoiceReviews} as review on review.id::text = link.value->>'reviewId'
+      and review.organization_id = item.organization_id
+    where item.organization_id = ${organizationId} and item.id <> ${itemId}
+      and review.review #>> '{document,source,sha256}' in (${sql.join(
+				hashes.map((digest) => sql`${digest}`),
+				sql`, `,
+			)})
+    group by 1,2
+  `);
+	const allocated = new Map(
+		rows.map((row) => [
+			JSON.stringify([row.source_hash, row.line_id]),
+			BigInt(row.allocated),
+		]),
+	);
+	for (const line of lines) {
+		const used =
+			allocated.get(JSON.stringify([line.documentHash, line.lineId])) ?? 0n;
+		if (used + BigInt(line.quantity) > BigInt(line.orderedQuantity)) {
+			conflict(
+				"This invoice line already has assigned quantities that exceed the documented order when combined with this entry.",
+			);
+		}
+	}
+}
+
 type ItemWrite = Extract<WriteCommand, { action: `items.${string}` }>;
 async function changeItem(tx: Transaction, actor: Actor, command: ItemWrite) {
 	const { id, organizationId, item } = command;
+	// Serialize item association changes with other changes in this workspace.
+	await tx.execute(
+		sql`select pg_advisory_xact_lock(hashtextextended(${`resaleflow:working-items:${organizationId}`}, 0))`,
+	);
 	const predicate = and(
 		eq(workingItems.id, id),
 		eq(workingItems.organizationId, organizationId),
@@ -604,6 +749,12 @@ async function changeItem(tx: Transaction, actor: Actor, command: ItemWrite) {
 		.where(predicate)
 		.for("update");
 	await assetsByIds(tx, organizationId, item.assetIds);
+	await checkInvoiceQuantities(
+		tx,
+		organizationId,
+		id,
+		await linkedInvoiceLines(tx, organizationId, item),
+	);
 	let row: typeof workingItems.$inferSelect | undefined;
 	if (command.action === "items.create") {
 		if (previous) {
@@ -689,15 +840,14 @@ async function changeProposal(
 		let snapshot: ReturnType<typeof listingPackageSchema.parse> | null = null;
 		const now = new Date();
 		if (command.decision === "approve") {
-			const blockers = readiness(item.data, previous.data);
+			const assets = await proposalAssets(
+				tx,
+				organizationId,
+				item.data,
+				previous.data,
+			);
+			const blockers = readiness(item.data, previous.data, assets);
 			if (blockers.length) invalid(blockers.join(" "));
-			const ids = [
-				...new Set([
-					...previous.data.images.map((image) => image.assetId),
-					...item.data.assetIds,
-				]),
-			];
-			const assets = await assetsByIds(tx, organizationId, ids);
 			snapshot = listingPackageSchema.parse({
 				format: "resaleflow.listing-package/1",
 				marketplace: "ebay",
@@ -709,14 +859,27 @@ async function changeProposal(
 				itemRevision: item.revision,
 				item: item.data,
 				listing: previous.data,
-				assets: assets.map(({ id, sha256, name, mediaType, bytes }) => ({
-					assetId: id,
-					sha256,
-					name,
-					mediaType,
-					bytes,
-				})),
+				acquisitionLines: await linkedInvoiceLines(
+					tx,
+					organizationId,
+					item.data,
+				),
+				assets: assets.map(
+					({ id, sha256, name, mediaType, bytes, originalId, recipe }) => ({
+						assetId: id,
+						sha256,
+						name,
+						mediaType,
+						bytes,
+						...(originalId ? { originalId, recipe } : {}),
+					}),
+				),
 			});
+			if (
+				Buffer.byteLength(JSON.stringify(snapshot, null, 2), "utf8") >
+				maxPackageManifestBytes
+			)
+				invalid("The approved manifest exceeds 256 KiB.");
 		}
 		await tx.insert(proposalReviews).values({
 			proposalId: id,

@@ -1,26 +1,40 @@
-# ResaleFlow implementation ledger
+# ResaleFlow implementation handoff
 
-Planning baseline `6a22d7658887b8fd9c238123306e8783eac5da877d9729be2fca30c36d180008` from `formless63/resaleflow-plan`. The implementation mandate confirms the companion ownership direction. See [effective requirements](RESALEFLOW-SPEC.md).
+Planning baseline `6a22d7658887b8fd9c238123306e8783eac5da877d9729be2fca30c36d180008` from `formless63/resaleflow-plan`. The owner confirmed the companion ownership boundary. See the [effective requirements](RESALEFLOW-SPEC.md) for the consolidated implementation baseline and [draft PR #1](https://github.com/formless63/resaleflow/pull/1) for the branch and CI.
 
-| Slice | Depends on | Acceptance before marking complete | State |
-| --- | --- | --- | --- |
-| A. Foundation | Starter baseline | Profile verifies, protected workbench and machine auth accessible, migrations clean, GUI and CLI share real operations | In progress |
-| B. Intake and requests | A | Mixed photo/document upload, private immutable originals, duplicate replay, queue assignment and claim/finish/revision through UI and CLI | In progress |
-| C. Document processing and working items | B | Structured invoice fixture retains sources, checks totals and allocates exact provisional costs. Manual links and receipt evidence prevent duplicate or assumed stock | In progress |
-| D. Identification and research | C | Exact identifiers and partial Netlibs import, reproducible packet, source citations, distinctly labeled asking and completed-sale evidence | In progress |
-| E. Image studio | B, C | Contact sheet, ordered originals and derivatives, reproducible image operations and clear rights evidence | In progress |
-| F. Listing proposals | C–E | Review edits, exact revision approval, blocked unresolved rights, visible estimates/unknowns | Pending |
-| G. Package and delivery | F | Validated portable bundle with hashes, idempotent synthetic receiver and visible conflict status | Pending |
-| H. Release qualification | A–G | Clean build/migrations, isolated browser and CLI flows, scoped security and failure tests, deployment runbook | Pending |
+| Slice | Delivered and checked | Remaining |
+| --- | --- | --- |
+| A. Foundation | Profile, independent passwordless workbench, application-scoped CLI/API, audit, additive migrations and private Compose workflow. All 29 installed starter capabilities are retained. | Expand production backup/restore qualification. |
+| B. Intake and requests | File/drop/folder selection, group hints, notes and URLs, private content-hash storage, contact previews, named human/agent requests, lease and checkpoint mechanics, review and revision requests. | Large-file resumable ingest, retention/orphan reconciliation and dedicated notifications. |
+| C. Acquisition and working items | Real PDF/text/tabular/EML and optional OCR fixtures, reviewed invoice JSON, exact allocation and reconciliation, immutable sources, linked line assignments and revisioned corrections. | More supplier templates, purpose-built split/merge actions and applied receipt evidence records. |
+| D. Identification and research | Barcodes and OCR via local tools, explicit product IDs, native Netlibs packet/result import, partial results, offline product extraction, exact comparable summaries, optional eBay asking CLI. | Live credentials qualification, authorized sold source, richer match review and authorized browser/search configuration. |
+| E. Images | Browser contact previews, source-linked derivative upload, listing order and source/rights metadata. Toolbox executes crop, rotation, resize, perspective, exposure, contact sheets, barcode, diagnostics, duplicate signals and a user-supplied mask. | Interactive crop/compare canvas, HEIC rendering, reusable stored stock library and any reviewed model-based background removal. |
+| F. Proposals | Proposal editing, readiness blockers, human approval of exact item/proposal revisions, revision history, exact interactive estimate and scenario calculator. | Bulk review and persisted, versioned economics assumptions per proposal. |
+| G. Package and delivery | JSON/ZIP export and validation, invariant media hashes and acquisition provenance. Optional durable Loxep delivery, human confirmation, stable idempotency, manual retry and recorded receipts, tested synthetically. | Loxep receiver, staged media and inventory mapping, callbacks, exact integration and worker retry scheduling. |
+| H. Verification | Clean/migrated PostgreSQL, actual Chromium, protected CLI and API, production build, Docker browser CI, synthetic receipt replay and tooling smoke tests. | Full physical-device checks and workflow performance under sustained data volume. |
 
-Record exact commands, versions, fixture outcomes, baseline failures and unresolved gates here as each slice lands.
+## Run and operate
 
-## First workbench checkpoint
+- [Deployment guide](RESALEFLOW-DEPLOYMENT.md) covers the Node/Bun app, explicit application and Jobs migrations, RustFS, Mailpit, external S3 and Compose. The isolated development browser fixture used `http://127.0.0.1:3130` and local Mailpit `http://127.0.0.1:3131`.
+- Authenticated screens include Inbox, Working items with research, Requests, Proposals with pricing/export and delivery, and the existing Organizations, Notifications and API Keys settings.
+- Use `bun run resaleflow help`, `tools`, `doctor`, `workspaces`, `pending`, `read`, `write`, `evidence-read`, `evidence-write`, `upload`, `download`, `package-export`, `package-validate`, `product-extract`, `comps-summarize`, `ebay-ask`, `invoice-review`, `allocation-calculate` and `price-calculate`. The [operations guide](RESALEFLOW-OPERATIONS.md) provides credential setup and concrete commands. Machine routes are under `/api/v1/resaleflow`. Contract and interactive docs are at `/api/openapi.json` and `/docs/api`.
+- Development qualification used Node 26.13.1, Bun 1.4.5, PostgreSQL 18.7, RustFS 1.0.0, Mailpit 1.33.1, Playwright Chromium build 1255 and Python 3.12.15. The [toolbox manifest](RESALEFLOW-TOOLS.md) records the Python libraries, licenses and Tesseract 5.5.0 fixture. The [research guide](RESALEFLOW-RESEARCH.md) records exact Netlibs imports and the upstream code pin.
+- Screenshots of the actual synthetic fixture are in [docs/screenshots](screenshots). They cover public login and the desktop Inbox, proposal review, and dark phone proposal.
 
-The organization-scoped workbench, private S3/RustFS ingestion, working item revisions, request lease and review, invoice and research evidence, proposals, exact approval snapshots, and portable JSON/ZIP export are implemented. The workbench retains all 29 starter capabilities and hides unrelated demo surfaces from its navigation. Member access is read-only. Organization owners and administrators can write. Human sessions alone can review and authorize delivery. The operational CLI uses the existing Better Auth API-key system and never starts an agent.
+## Verification evidence
 
-The mixed-intake Chromium journey passed on loopback with PostgreSQL 18.7, RustFS 1.0.0, and Mailpit 1.33.1. It exercised passwordless login, real immutable file uploads and retrieval, hash replay, cross-organization denial, operator and two CLI sessions, stale writes, exact-revision approval, and ZIP member hash checks. Browser screenshots are in `docs/screenshots/`. The production Node 26.13.1 build, TypeScript and focused workbench/OpenAPI tests pass. Browser qualification of invoice/research workflows and durable delivery continues. See the later verification entries for final results.
+- The first checkpoint completed the full root `bun run check` locally with 465 passing Bun tests and two fixture-dependent skips, and a Node production build. The deeper evidence and delivery suites then passed individually on migrated PostgreSQL 18.7. The delivery test also used RustFS. It verified expired-lease recovery, rights and stale-approval denial, send serialization, interrupted-response replay, and byte-identical package digest.
+- Local Chromium exercised passwordless Mailpit sign-in, mixed selected files, original image GET integrity, duplicate uploads, organization isolation, invoice reconciliation and digest rejection, linked-quantity conflict, two API keys acting on successive request revisions, partial research and invalid packet rejection, CLI derivative ingestion, human approval, exact signed-off ZIP, and responsive layout. The published initial checkpoint passed the [production Docker browser job](https://github.com/formless63/resaleflow/actions/runs/48255296788). The draft PR tracks follow-up runs.
+- The offline toolbox passed all seven smoke groups with task-local OCR, including real raster PDF and product label OCR. The offline path without optional OCR passed six groups.
+- Current patched application pins are `esbuild@0.28.2`, `fflate@0.8.3`, `source-map-js@1.3.0` and `ws@8.23.0`. The production dependency audit reported zero findings after pinning. The old constraints came from starter transitive dependencies. [esbuild advisory](https://github.com/advisories/GHSA-67mh-4wv8-2f99) · [fflate advisory](https://github.com/advisories/GHSA-px8p-9vwx-vf98) · [source-map-js advisory](https://github.com/advisories/GHSA-68fv-2mgg-jv7q) · [ws advisory](https://github.com/advisories/GHSA-37g9-w4hg-h9qr)
 
-The standalone production Loxep transport passed a real synthetic loopback receiver fixture covering digest validation, replay after a dropped response, conflict, unsafe destination and redirect refusal. Durable attempt state, a revision preview and manual retries are wired in the application. Live receiving, marketplace publishing, and background delivery scheduling are outside the verified result. See [receiver requirements](RESALEFLOW-LOXEP.md).
+## Continue next
 
-Local commands, provider configuration and operating limits are in [Deployment](RESALEFLOW-DEPLOYMENT.md), [CLI operations](RESALEFLOW-OPERATIONS.md) and [Toolbox](RESALEFLOW-TOOLS.md). Python document and image smoke fixtures exercised seven groups with task-local Tesseract 5.5.0, and six with the optional OCR executable absent. No external model or marketplace provider is required.
+1. Review draft PR CI and keep additive migrations frozen. Exercise backed-up private assets and database together in a restore rehearsal.
+2. Add inbox re-grouping and an item/line split-and-merge transaction, then richer acquisition and inspection evidence. Keep corrections revisioned.
+3. Add native authenticated image comparison, staged thumbnail generation and accessibility/keyboard checks in the existing workbench. Use [toolbox output](RESALEFLOW-TOOLS.md) for validated derivation and never obscure defects.
+4. Implement the [Loxep receiver contract](RESALEFLOW-LOXEP.md) in Loxep in its own reviewed task. Qualify staged media, conflict handling, inventory reconciliation and callbacks synthetically before any real account connection.
+5. Add workbench-native search/index projections, durable notifications and deterministic retry jobs. Qualify an authorized completed-sale source before expanding valuation.
+6. Keep the optional toolbox local unless distribution and execution isolation have been reviewed. Docling, invoice2data, PaddleOCR, rembg models, Crawl4AI and SearXNG remain evaluation candidates. No live marketplace activity has been exercised.
+
+For software work, start with [repository guidance](../AGENTS.md), run profile checks and use a disposable database. For inventory work, start with `bun run resaleflow pending` and the ResaleFlow handoff skill. Application work and inventory records use separate workflows.

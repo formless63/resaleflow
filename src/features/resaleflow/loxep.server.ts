@@ -104,7 +104,7 @@ export function loxepIdempotencyKey(
 		.digest("hex");
 }
 
-function receiverUrl(connection: LoxepConnection) {
+export function loxepReceiverUrl(connection: LoxepConnection) {
 	const url = URL.parse(connection.origin);
 	if (
 		url?.protocol !== "https:" ||
@@ -225,7 +225,7 @@ export function createLoxepDelivery(send: Send = sendRequest) {
 		input: LoxepPackage,
 		signal?: AbortSignal,
 	): Promise<LoxepDeliveryResult> {
-		const endpoint = receiverUrl(connection);
+		const endpoint = loxepReceiverUrl(connection);
 		if (!endpoint) return failure("invalid_configuration", false);
 		if (
 			!proposalUuid.safeParse(input.proposalId).success ||

@@ -6,6 +6,9 @@ ResaleFlow is a private workbench for turning merchandise photos, invoices and o
 - [Effective product requirements and planning baseline](docs/RESALEFLOW-SPEC.md)
 - [Implementation status and verification ledger](docs/RESALEFLOW-STATUS.md)
 - [Workbench design and appearance](docs/RESALEFLOW-DESIGN.md)
+- [CLI and agent operations](docs/RESALEFLOW-OPERATIONS.md)
+- [Optional Python document and image tools](docs/RESALEFLOW-TOOLS.md)
+- [Loxep receiver contract](docs/RESALEFLOW-LOXEP.md)
 
 The full TanStack starter capabilities are retained with their existing contracts, development fixtures and migration history. The catalog below describes reusable infrastructure. The implementation ledger tracks the product workflows.
 
