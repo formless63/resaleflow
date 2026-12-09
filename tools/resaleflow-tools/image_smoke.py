@@ -7,6 +7,7 @@ from common import InvalidInput, receipt
 from image_batch import edit_batch, group_images
 from image_masks import grabcut_mask
 from image_recipe import recipe_from
+from image_review import photo_review
 from imaging import image_edit, image_inspect, load_image, register_heif
 
 
@@ -256,6 +257,84 @@ def check_grabcut(scratch):
         )
 
 
+def check_photo_review(scratch):
+    import zxingcpp
+    from PIL import Image, ImageDraw
+
+    root = scratch / "reviews"
+    root.mkdir()
+    scene = Image.new("RGB", (1440, 1000), "#b9a57f")
+    marks = ImageDraw.Draw(scene)
+    marks.rectangle((250, 200, 1190, 770), fill="#716a54")
+    for x in range(300, 1180, 20):
+        marks.line((x, 215, x, 750), width=5, fill="#f6f6e9")
+    scene_bytes = encode(scene)
+    (root / "hero.png").write_bytes(scene_bytes)
+    (root / "duplicate.png").write_bytes(scene_bytes)
+    (root / "near.png").write_bytes(encode(scene, compress_level=9))
+    (root / "bright.png").write_bytes(encode(Image.new("RGB", (400, 350), "white")))
+    clipped = Image.new("RGBA", (650, 600))
+    ImageDraw.Draw(clipped).rectangle((0, 150, 270, 450), fill="#7100be")
+    (root / "edge.png").write_bytes(encode(clipped))
+    barcode = zxingcpp.create_barcode("4006381333931", zxingcpp.BarcodeFormat.EAN13)
+    label = Image.fromarray(zxingcpp.write_barcode_to_image(barcode, scale=3))
+    (root / "label.png").write_bytes(encode(label))
+    names = (
+        "bright.png",
+        "hero.png",
+        "duplicate.png",
+        "near.png",
+        "label.png",
+        "missing.png",
+        "edge.png",
+    )
+    plan = {
+        "schemaVersion": 1,
+        "entries": [
+            {
+                "source": source,
+                "id": f"photo-{index}",
+                "group": "primary" if index < 7 else "separate",
+            }
+            for index, source in enumerate(names, start=1)
+        ],
+    }
+    manifest = json.dumps(plan)
+    report = photo_review([], manifest=manifest, input_dir=root)
+    photos = report["photos"]
+    assert [entry["filename"] for entry in photos] == list(names)
+    assert report["exactDuplicateGroups"] == [[2, 3]]
+    assert {"left": 2, "right": 4, "distance": 0} in report["nearDuplicateCandidates"]
+    assert set(photos[0]["flags"]) >= {
+        "low_resolution",
+        "low_detail_or_blur",
+        "large_bright_area",
+    }
+    assert photos[1]["sampleEvidence"] == {
+        "method": "opaque-border-sample",
+        "uniformBorder": True,
+    }
+    assert "barcode_detected" in photos[4]["flags"], photos[4]["flags"]
+    assert "visible_alpha_at_edge" in photos[6]["flags"]
+    assert photos[6]["sampleEvidence"]["visibleEdges"] == ["left"]
+    assert not report["complete"]
+    primary, separate = report["recommendations"]
+    assert primary["inputOrder"] == [1, 2, 3, 4, 5, 6] and primary["hero"]["index"] == 2
+    assert primary["unreadableInputs"] == [6]
+    assert primary["suggestedOrder"][-1] == {
+        "index": 3,
+        "reasons": ["exact_duplicate_of_earlier_in_group"],
+    }
+    assert separate["group"] == "separate" and separate["inputOrder"] == [7]
+    assert photo_review([], manifest=manifest, input_dir=root) == report
+    try:
+        photo_review([root / "hero.png"] * 25)
+    except InvalidInput:
+        pass
+    else:
+        raise AssertionError("Photo review accepted an over-limit set.")
+
+
 def run(scratch):
     tests = [
         (
@@ -285,6 +364,12 @@ def run(scratch):
         (
             "center straightening and alpha-subject framing",
             check_straightening_and_subject,
+        )
+    )
+    tests.append(
+        (
+            "photo review preserves order, duplicates and diagnostic evidence",
+            check_photo_review,
         )
     )
     for _, test in tests:

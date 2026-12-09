@@ -142,7 +142,7 @@ def visible_background(image):
     return flattened
 
 
-def image_inspect(data):
+def image_inspect(data, *, review_sample=False):
     import cv2
     import imagehash
     import numpy as np
@@ -150,13 +150,19 @@ def image_inspect(data):
 
     metadata = {}
     image = load_image(data, metadata=metadata)
-    visible = visible_background(image)
-    sample = visible.copy()
-    sample.thumbnail((1024, 1024))
+    width, height = image.size
+    if review_sample:
+        image.thumbnail((1024, 1024))
+        sample = visible_background(image)
+        barcode_image = sample
+    else:
+        barcode_image = visible_background(image)
+        sample = barcode_image.copy()
+        sample.thumbnail((1024, 1024))
     gray = np.array(sample.convert("L"))
-    results = zxingcpp.read_barcodes(visible, return_errors=False)
+    results = zxingcpp.read_barcodes(barcode_image, return_errors=False)
     barcodes = []
-    for barcode in results[:100]:
+    for barcode in results[: 8 if review_sample else 100]:
         if not barcode.valid:
             continue
         points = [
@@ -166,16 +172,20 @@ def image_inspect(data):
         barcodes.append(
             {
                 "format": str(barcode.format),
-                "text": barcode.text[:2048],
+                "text": barcode.text[: 256 if review_sample else 2048],
                 "corners": [[point.x, point.y] for point in points],
-                "coordinateSpace": "top-left pixels after EXIF orientation",
+                "coordinateSpace": (
+                    "top-left pixels in the oriented sample"
+                    if review_sample
+                    else "top-left pixels after EXIF orientation"
+                ),
             }
         )
 
-    return {
+    report = {
         "source": receipt(data),
-        "width": image.width,
-        "height": image.height,
+        "width": width,
+        "height": height,
         "perceptualHash": str(imagehash.phash(sample)),
         "image": metadata,
         "barcodes": barcodes,
@@ -197,6 +207,49 @@ def image_inspect(data):
             "Quality and similarity scores indicate candidates for human review.",
             *source_warnings(metadata),
         ],
+    }
+    if review_sample:
+        report["sampleEvidence"] = sampled_edges(image, sample)
+    return report
+
+
+def sampled_edges(image, sample):
+    import numpy as np
+
+    alpha = np.asarray(image.getchannel("A"))
+    visible = alpha >= 24
+    transparent_fraction = float((alpha < 24).mean())
+    rows, columns = alpha.shape
+    if 0.01 <= transparent_fraction < 1:
+        edges = {
+            "top": visible[0],
+            "right": visible[:, -1],
+            "bottom": visible[-1],
+            "left": visible[:, 0],
+        }
+        return {
+            "method": "alpha",
+            "visibleFraction": round(float(visible.mean()), 4),
+            "visibleEdges": [
+                name for name, edge in edges.items() if float(edge.mean()) >= 0.03
+            ],
+        }
+    if transparent_fraction >= 1:
+        return {"method": "alpha", "visibleFraction": 0, "visibleEdges": []}
+    rgb = np.asarray(sample)
+    thickness = max(1, min(rows, columns) // 30)
+    border = np.concatenate(
+        (
+            rgb[:thickness].reshape(-1, 3),
+            rgb[-thickness:].reshape(-1, 3),
+            rgb[:, :thickness].reshape(-1, 3),
+            rgb[:, -thickness:].reshape(-1, 3),
+        )
+    )
+    return {
+        "method": "opaque-border-sample",
+        "uniformBorder": max(rows, columns) >= 128
+        and bool(max(border.std(axis=0)) <= 12),
     }
 
 

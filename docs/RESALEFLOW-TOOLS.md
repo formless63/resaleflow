@@ -55,7 +55,14 @@ The optional BiRefNet Lite ONNX runtime also produces masks without a rectangle.
 
 Run `image batch --manifest batch.json --input-dir originals --output-dir derivatives` with a JSON object containing `schemaVersion: 1` and up to 12 `entries`. Each entry has a unique portable `id`, a source basename, a complete recipe object, and an optional mask basename. The command writes `<id>.png` for each successful entry and leaves those outputs in place when another entry fails. A partially failed batch exits 4 and prints the per-entry results on stdout. Reuse successful results and retry the remaining entries with an updated manifest.
 
-Grouping compares two to 24 photos. It reports exact SHA-256 groups and perceptual near-duplicate pairs separately. Quality, similarity, clipping and focus figures help identify photos to review. Inspect the original and derivative together before using the result on a listing and confirm that known defects remain visible.
+Grouping compares two to 24 photos. It reports exact SHA-256 groups and perceptual near-duplicate pairs separately.
+
+    ./scripts/resaleflow-tools image review front.jpg detail.jpg label.jpg
+    ./scripts/resaleflow-tools image review --manifest review.json --input-dir originals
+
+Photo review accepts one to 24 inputs. A version 1 manifest has an entries array with a source basename, an optional unique id and an optional group label on each row. The JSON report preserves every photo and its input position, including exact duplicates and unreadable files. Each operator-assigned group gets a suggested hero and review order. Unlabelled entries share a review set. The output includes the ranking priority and each recommendation's reason codes. Exact duplicates stay in the report. A partially unreadable review exits 4 and still prints its report on stdout.
+
+The image sample flags small resolution, unusually narrow or wide aspect ratios, low edge detail, and large near-black or near-white areas. Those areas can be deliberate background and are not conclusive evidence of clipping. Photos with alpha can expose visible coverage and edge contact. On opaque photos the border sample can describe uniformity, with no inferred subject mask. Barcode checks use the oriented sample raster, so use the full image inspect command when looking for small labels. Similarity, barcode and review suggestions require human confirmation.
 
 ## Version and license scope
 

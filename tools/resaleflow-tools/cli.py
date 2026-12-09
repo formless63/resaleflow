@@ -28,6 +28,7 @@ from documents import (
 )
 from image_batch import MAX_BATCH_BYTES, edit_batch, group_images
 from image_recipe import MAX_RECIPE_BYTES, RECIPE_SCHEMA, recipe_digest, recipe_from
+from image_review import MAX_REVIEW_MANIFEST_BYTES, photo_review
 from imaging import (
     contact_sheet,
     image_edit,
@@ -104,6 +105,13 @@ REGISTRY = {
         "sideEffects": ["Creates one new PNG per successful manifest entry"],
         "example": "image batch --manifest batch.json --input-dir inputs --output-dir derivatives",
         "result": "Per-entry output receipt or error, with completed work retained",
+    },
+    "image.review": {
+        "summary": "Inspect a photo set and suggest review order within supplied groups.",
+        "permission": "Local file read",
+        "sideEffects": [],
+        "example": "image review front.jpg detail.jpg",
+        "result": "Ordered source diagnostics, retained duplicates and tentative hero recommendations",
     },
     "image.group": {
         "summary": "Find exact and perceptual image duplicate candidates.",
@@ -187,6 +195,10 @@ def parse_args():
     batch.add_argument("--manifest", type=Path, required=True)
     batch.add_argument("--input-dir", type=Path, required=True)
     batch.add_argument("--output-dir", type=Path, required=True)
+    review = actions.add_parser("review")
+    review.add_argument("files", type=Path, nargs="*")
+    review.add_argument("--manifest", type=Path)
+    review.add_argument("--input-dir", type=Path)
     group = actions.add_parser("group")
     group.add_argument("files", type=Path, nargs="+")
     group.add_argument(
@@ -291,6 +303,13 @@ def image_action(args):
             args.input_dir,
             args.output_dir,
         )
+    if args.action == "review":
+        manifest = (
+            read_file(args.manifest, limit=MAX_REVIEW_MANIFEST_BYTES)
+            if args.manifest
+            else None
+        )
+        return photo_review(args.files, manifest=manifest, input_dir=args.input_dir)
     if args.action == "group":
         return group_images(args.files, args.distance)
     if args.action == "validate-recipe":
@@ -380,7 +399,7 @@ def main():
                 result = document_action(args)
             case "image":
                 result = image_action(args)
-                if args.action == "batch" and not result["complete"]:
+                if args.action in ("batch", "review") and not result["complete"]:
                     status = 4
             case "smoke":
                 from smoke import run

@@ -111,6 +111,18 @@ def group_images(paths, distance):
             }
         )
         exact[source["sha256"]].append(index)
+    return {
+        "inputs": inputs,
+        "exactGroups": [indices for indices in exact.values() if len(indices) > 1],
+        "nearDuplicateCandidates": similarity_candidates(inputs, distance),
+        "maxHammingDistance": distance,
+        "warnings": [
+            "Compare candidates visually before grouping items. Similarity cannot establish identity."
+        ],
+    }
+
+
+def similarity_candidates(inputs, distance):
     candidates = []
     for left, right in combinations(inputs, 2):
         if left["source"]["sha256"] == right["source"]["sha256"]:
@@ -122,12 +134,4 @@ def group_images(paths, distance):
             candidates.append(
                 {"left": left["index"], "right": right["index"], "distance": bits}
             )
-    return {
-        "inputs": inputs,
-        "exactGroups": [indices for indices in exact.values() if len(indices) > 1],
-        "nearDuplicateCandidates": candidates,
-        "maxHammingDistance": distance,
-        "warnings": [
-            "Compare candidates visually before grouping items. Similarity cannot establish identity."
-        ],
-    }
+    return candidates
