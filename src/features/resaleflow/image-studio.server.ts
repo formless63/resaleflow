@@ -8,7 +8,10 @@ import { z } from "zod";
 import { ApiHttpError } from "#/integrations/api-platform/responses";
 import { boundedUpload, getAsset, uploadAsset } from "./assets.server";
 import { assetInput, maxAssetBytes } from "./contracts";
-import { imageDigest, type StudioRequest } from "./image-studio-contracts";
+import {
+	imageDigest,
+	type StudioRenderRequest,
+} from "./image-studio-contracts";
 import {
 	type Actor,
 	assetsByIds,
@@ -62,10 +65,9 @@ async function sourceBytes(
 	return bytes;
 }
 
-export async function renderStudioImage(
+export async function validateStudioInput(
 	actor: Actor,
-	input: StudioRequest,
-	signal: AbortSignal,
+	input: StudioRenderRequest,
 ) {
 	const { organizationId, assetId, action } = input;
 	const maskId =
@@ -94,6 +96,16 @@ export async function renderStudioImage(
 		Boolean(mask) !== Boolean(maskDigest)
 	)
 		invalid("Select the digest-matching PNG mask from this batch.");
+	return { original, mask, recipe };
+}
+
+export async function renderStudioImage(
+	actor: Actor,
+	input: StudioRenderRequest,
+	signal: AbortSignal,
+) {
+	const { organizationId, assetId, action } = input;
+	const { original, mask, recipe } = await validateStudioInput(actor, input);
 	const executable = process.env.RESALEFLOW_IMAGE_TOOLBOX;
 	if (!executable || !isAbsolute(executable))
 		throw new ApiHttpError(

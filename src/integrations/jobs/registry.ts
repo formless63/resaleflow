@@ -1,4 +1,5 @@
 import type { z } from "zod";
+import { studioJobs } from "../../features/resaleflow/image-studio-jobs.server";
 import { referenceTransferJobs } from "../../lib/import-export.server";
 import { referenceInvoiceNinjaJobs } from "../../lib/invoice-ninja.server";
 
@@ -18,6 +19,7 @@ export const jobRegistry = {
 	...referenceTransferJobs,
 	...referenceWebhookJobs,
 	...referenceNotificationJobs,
+	...studioJobs,
 	"starter.echo": defineJob({
 		payload: starterEchoPayload,
 		queue: {

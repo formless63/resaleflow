@@ -24,6 +24,16 @@ export const Route = createFileRoute("/api/resaleflow/image-studio")({
 					const input = await parseJsonBody(request, studioRequest, {
 						maxBytes: 8192,
 					});
+					if (
+						input.action === "saveOptions" ||
+						input.action === "saveStatus" ||
+						input.action === "queueSave"
+					) {
+						const { studioBackgroundSave } = await import(
+							"#/features/resaleflow/image-studio-jobs.server"
+						);
+						return studioBackgroundSave(actor, input);
+					}
 					const { renderStudioImage } = await import(
 						"#/features/resaleflow/image-studio.server"
 					);

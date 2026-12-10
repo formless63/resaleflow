@@ -20,7 +20,14 @@ const recipe = z.object({
 	),
 	maskId: z.uuid().optional(),
 });
-export const studioRequest = z.discriminatedUnion("action", [
+export const studioSaveRequest = common
+	.merge(recipe)
+	.extend({
+		action: z.literal("save"),
+		expectedSha256: imageDigest,
+	})
+	.strict();
+export const studioRenderRequest = z.discriminatedUnion("action", [
 	common.extend({ action: z.literal("original") }).strict(),
 	common
 		.extend({
@@ -32,13 +39,27 @@ export const studioRequest = z.discriminatedUnion("action", [
 		.merge(recipe)
 		.extend({ action: z.literal("preview") })
 		.strict(),
-	common
-		.merge(recipe)
-		.extend({
-			action: z.literal("save"),
-			expectedSha256: imageDigest,
-		})
+	studioSaveRequest,
+]);
+export const studioRequest = z.union([
+	studioRenderRequest,
+	common.extend({ action: z.literal("saveOptions") }).strict(),
+	common.extend({ action: z.literal("saveStatus"), jobId: z.uuid() }).strict(),
+	studioSaveRequest
+		.extend({ action: z.literal("queueSave"), jobId: z.uuid() })
 		.strict(),
 ]);
-
+export const studioSaveStatus = z.object({
+	jobId: z.uuid(),
+	state: z.enum([
+		"created",
+		"retry",
+		"active",
+		"completed",
+		"cancelled",
+		"failed",
+	]),
+});
+export type StudioSaveStatus = z.infer<typeof studioSaveStatus>;
+export type StudioRenderRequest = z.infer<typeof studioRenderRequest>;
 export type StudioRequest = z.infer<typeof studioRequest>;

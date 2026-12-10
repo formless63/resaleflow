@@ -94,6 +94,9 @@ jobs:
           SMTP_HOST: 127.0.0.1
           STORAGE_ENDPOINT: http://127.0.0.1:9000
           RESALEFLOW_FIXTURE_STUDIO: "1"
+          RESALEFLOW_FIXTURE_DURABLE_STUDIO: "1"
+          RESALEFLOW_IMAGE_DURABLE: "1"
+          JOBS_CONCURRENCY: "1"
           PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ runner.temp }}/resaleflow-studio.json
         run: |
           python3 -m venv "$RUNNER_TEMP/resaleflow-uv"
@@ -101,15 +104,20 @@ jobs:
           "$RUNNER_TEMP/resaleflow-uv/bin/uv" sync --locked --python 3.12 --project tools/resaleflow-tools
           ./scripts/resaleflow-tools smoke
           export RESALEFLOW_IMAGE_TOOLBOX="$PWD/scripts/resaleflow-tools"
+          docker compose stop worker
+          bun scripts/jobs-worker.ts >"$RUNNER_TEMP/studio-worker.log" 2>&1 &
+          worker_pid=$!
+          trap 'kill "$worker_pid" 2>/dev/null || true' EXIT
           node node_modules/vite/bin/vite.js dev --host 127.0.0.1 --port 3136 --strictPort >"$RUNNER_TEMP/studio-vite.log" 2>&1 &
           studio_pid=$!
-          trap 'kill "$studio_pid" 2>/dev/null || true' EXIT
+          trap 'kill "$studio_pid" "$worker_pid" 2>/dev/null || true' EXIT
           if ! curl --fail --silent --show-error --retry 20 --retry-connrefused --retry-delay 1 http://127.0.0.1:3136/api/health; then
             cat "$RUNNER_TEMP/studio-vite.log"
             exit 1
           fi
           if ! bun run test:e2e e2e/resaleflow-studio.e2e.ts --workers=1 --reporter=dot,json; then
             tail -n 75 "$RUNNER_TEMP/studio-vite.log"
+            tail -n 30 "$RUNNER_TEMP/studio-worker.log"
             exit 1
           fi
           jq -e '.stats.expected == 1 and .stats.skipped == 0 and .stats.unexpected == 0' "$PLAYWRIGHT_JSON_OUTPUT_NAME"

@@ -9,8 +9,9 @@ import { Link } from "@tanstack/react-router";
 import { type PointerEvent, useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { AssetImage } from "./asset-image";
-import type { StudioRequest } from "./image-studio-contracts";
+import { requestStudio, useObjectUrl } from "./image-studio-client";
 import { studioRecipeEnvelope } from "./image-studio-contracts";
+import { BackgroundSave, BulkImageEdits } from "./studio-batch-saves";
 
 export type StudioAsset = {
 	id: string;
@@ -26,6 +27,8 @@ type Rectangle = [number, number, number, number];
 type Stroke = { mode: "erase" | "restore"; points: Point[]; radius: number };
 const pointSchema = z.tuple([z.number(), z.number()]);
 const previewRecipe = studioRecipeEnvelope.extend({
+	lensK1: z.number().min(-0.18).max(0.18).optional(),
+	highlightSoftening: z.number().min(0).max(0.5).optional(),
 	rotation: z.number().optional(),
 	straightenDegrees: z.number().optional(),
 	crop: z.tuple([z.number(), z.number(), z.number(), z.number()]).optional(),
@@ -62,7 +65,7 @@ const previewRecipe = studioRecipeEnvelope.extend({
 		})
 		.optional(),
 });
-type Recipe = z.infer<typeof previewRecipe>;
+export type Recipe = z.infer<typeof previewRecipe>;
 
 const control =
 	"rounded-md border border-border bg-background px-2 py-1.5 text-sm focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50";
@@ -85,45 +88,6 @@ const corners: NonNullable<Recipe["perspective"]> = [
 ];
 const pack = (recipe: Recipe) => JSON.stringify(recipe);
 const rounded = (value: number) => Math.round(value * 1000) / 1000;
-
-function useObjectUrl(blob: Blob | undefined) {
-	const [url, setUrl] = useState<string>();
-	useEffect(() => {
-		if (!blob) {
-			setUrl(undefined);
-			return;
-		}
-		const source = URL.createObjectURL(blob);
-		setUrl(source);
-		return () => URL.revokeObjectURL(source);
-	}, [blob]);
-	return url;
-}
-
-async function requestStudio(body: StudioRequest, signal: AbortSignal) {
-	const send = () =>
-		fetch("/api/resaleflow/image-studio", {
-			method: "POST",
-			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify(body),
-			signal,
-		});
-	let response = await send();
-	if (body.action === "original") {
-		for (const delay of [150, 500, 1200]) {
-			if (response.status !== 429) break;
-			await response.body?.cancel();
-			await new Promise((resolve) => setTimeout(resolve, delay));
-			signal.throwIfAborted();
-			response = await send();
-		}
-	}
-	if (response.ok) return response;
-	const result = await response.json().catch(() => ({}));
-	throw new Error(
-		result.error?.message ?? "The studio could not process that image.",
-	);
-}
 
 function retainedRecipe(
 	asset: StudioAsset,
@@ -833,6 +797,20 @@ function StudioEditor({
 								}
 							/>
 						</label>
+						<label className="grid gap-1 text-xs">
+							Radial lens correction
+							<input
+								className={control}
+								type="number"
+								min={-0.18}
+								max={0.18}
+								step={0.01}
+								value={recipe.lensK1 ?? 0}
+								onChange={(event) =>
+									edit({ lensK1: Number(event.target.value) })
+								}
+							/>
+						</label>
 						<details>
 							<summary className="cursor-pointer text-sm">
 								Perspective corners
@@ -875,6 +853,15 @@ function StudioEditor({
 						</details>
 					</div>
 				</details>
+				{canEdit && (
+					<BulkImageEdits
+						key={key}
+						org={org}
+						recipe={recipe}
+						assets={assets}
+						onSaved={onSaved}
+					/>
+				)}
 				<details open className="rounded-lg border p-3">
 					<summary className="cursor-pointer font-medium">
 						Color and exposure
@@ -882,11 +869,12 @@ function StudioEditor({
 					<div className={`${grid} mt-3`}>
 						{(
 							[
-								["Exposure", "exposureFactor", 0.7, 1.3],
-								["Contrast", "contrastFactor", 0.75, 1.25],
-								["Saturation", "saturationFactor", 0.5, 1.5],
+								["Exposure", "exposureFactor", 0.7, 1.3, 1],
+								["Contrast", "contrastFactor", 0.75, 1.25, 1],
+								["Saturation", "saturationFactor", 0.5, 1.5, 1],
+								["Soften highlights", "highlightSoftening", 0, 0.5, 0],
 							] as const
-						).map(([label, field, min, max]) => (
+						).map(([label, field, min, max, initial]) => (
 							<label
 								key={field}
 								className="grid grid-cols-[6rem_1fr_2.5rem] gap-1 text-xs"
@@ -897,12 +885,12 @@ function StudioEditor({
 									min={min}
 									max={max}
 									step={0.01}
-									value={recipe[field] ?? 1}
+									value={recipe[field] ?? initial}
 									onChange={(event) =>
 										edit({ [field]: Number(event.target.value) })
 									}
 								/>
-								<output>{(recipe[field] ?? 1).toFixed(2)}</output>
+								<output>{(recipe[field] ?? initial).toFixed(2)}</output>
 							</label>
 						))}
 						{["Red balance", "Green balance", "Blue balance"].map(
@@ -1219,6 +1207,15 @@ function StudioEditor({
 						</button>
 					)}
 				</div>
+				{canEdit && (
+					<BackgroundSave
+						org={org}
+						assetId={source.id}
+						recipe={recipe}
+						digest={previewCurrent ? preview?.digest : undefined}
+						onSaved={onSaved}
+					/>
+				)}
 			</aside>
 		</div>
 	);

@@ -9,6 +9,7 @@ import { expect, test } from "@playwright/test";
 const execute = promisify(execFile);
 const mailpit = process.env.RESALEFLOW_FIXTURE_MAILPIT;
 const enabled = process.env.RESALEFLOW_FIXTURE_STUDIO === "1";
+const durable = process.env.RESALEFLOW_FIXTURE_DURABLE_STUDIO === "1";
 const photo = "bench-meter-phone.heic";
 const sha256 = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
 const route = "/api/resaleflow/image-studio";
@@ -161,6 +162,64 @@ test("studio decodes HEIC and saves the exact CLI-renderable derivative", async 
 		blockOriginal = false;
 		await retryOriginal.click();
 		await expect(studio.getByRole("img", { name: "Original product photograph" })).toBeVisible();
+		await studio.getByText("Batch edits", { exact: true }).click();
+		const bulk = studio.getByRole("list", { name: "Batch edit originals" });
+		await bulk.getByRole("checkbox", { name: photo, exact: true }).check();
+		await bulk.getByRole("checkbox", { name: "bench-meter.png", exact: true }).check();
+		await studio.getByRole("button", { name: "Render batch previews" }).click();
+		await expect(bulk.getByRole("img", { name: `Batch preview of ${photo}` })).toBeVisible();
+		await expect(bulk.getByRole("img", { name: "Batch preview of bench-meter.png" })).toBeVisible();
+		if (process.env.RESALEFLOW_STUDIO_BATCH_SCREENSHOT) {
+			await page.setViewportSize({ width: 1440, height: 920 });
+			await studio.getByText("Geometry", { exact: true }).click();
+			await studio.getByText("Color and exposure", { exact: true }).click();
+			await bulk.scrollIntoViewIfNeeded();
+			await page.screenshot({ path: "docs/screenshots/image-studio-batch.png", animations: "disabled" });
+			await studio.getByText("Geometry", { exact: true }).click();
+			await studio.getByText("Color and exposure", { exact: true }).click();
+		}
+		await bulk.getByRole("checkbox", { name: photo, exact: true }).uncheck();
+		const bulkSaved = page.waitForResponse((response) =>
+			response.url().endsWith(route) && response.request().postDataJSON().action === "save");
+		await studio.getByRole("button", { name: "Save 1 selected previews" }).click();
+		const bulkResponse = await bulkSaved;
+		expect(bulkResponse.status()).toBe(200);
+		const bulkRecipe = bulkResponse.request().postDataJSON().recipe;
+		expect(bulkRecipe.sourceSha256).toBe(sha256(await readFile(resolve("fixtures/resaleflow/bench-meter.png"))));
+		expect(bulkRecipe.rotation).toBeUndefined();
+		expect(bulkRecipe.framing).toMatchObject({ width: 640, height: 640, subject: false });
+		await expect(bulk.getByRole("status").filter({ hasText: "Derivative saved" })).toHaveCount(1);
+		if (durable) {
+			await studio.getByLabel("Soften highlights").fill("0.2");
+			await studio.getByLabel("Radial lens correction").fill("0.05");
+			await studio.getByRole("button", { name: "Render preview", exact: true }).click();
+			await expect(studio.getByText("Current preview", { exact: true })).toBeVisible();
+			const queued = page.waitForResponse((response) =>
+				response.url().endsWith(route) && response.request().postDataJSON().action === "queueSave");
+			await studio.getByRole("button", { name: "Save in background" }).click();
+			const job = await queued;
+			expect(job.status()).toBe(200);
+			const jobInput = job.request().postDataJSON();
+			expect(jobInput.recipe).toMatchObject({ highlightSoftening: 0.2, lensK1: 0.05 });
+			await page.keyboard.press("Escape");
+			await expect(studio).toBeHidden();
+			await page.reload();
+			await page.getByRole("button", { name: `Edit or review ${stored.name}` }).click();
+			await expect(studio.getByText("Background derivative saved", { exact: true })).toBeVisible({ timeout: 25_000 });
+			const query = { action: "saveStatus", jobId: jobInput.jobId, assetId: jobInput.assetId, organizationId: jobInput.organizationId };
+			expect((await request.post(route, { headers: { Origin: baseURL as string }, data: query })).status()).toBe(401);
+			expect((await page.request.post(route, { headers: { Origin: baseURL as string }, data: { ...query, assetId: randomUUID() } })).status()).toBe(404);
+			const replayJob = await page.request.post(route, { headers: { Origin: baseURL as string }, data: jobInput });
+			expect(replayJob.status()).toBe(200);
+			expect((await replayJob.json()).data).toMatchObject({ jobId: jobInput.jobId, state: "completed" });
+			const changedJob = await page.request.post(route, { headers: { Origin: baseURL as string }, data: { ...jobInput, expectedSha256: "a".repeat(64) } });
+			expect(changedJob.status()).toBe(409);
+			await studio.getByRole("button", { name: "Close studio" }).click();
+			const backgroundName = `${photo.replace(/\.[^.]+$/, "")}-${jobInput.expectedSha256.slice(0, 10)}.png`;
+			const storedLink = page.getByRole("link", { name: `Preview ${backgroundName}`, exact: true });
+			const href = await storedLink.getAttribute("href");
+			expect(sha256(await (await page.request.get(href as string)).body())).toBe(jobInput.expectedSha256);
+		}
 	} finally {
 		await rm(directory, { recursive: true, force: true });
 	}
