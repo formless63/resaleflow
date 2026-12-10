@@ -126,6 +126,14 @@ uv run --project tools/resaleflow-tools --locked --extra background-model python
 
 The script creates original synthetic scenes, ground-truth binary masks, and produced soft masks in a fresh directory. Its intersection-over-union metric thresholds the soft mask at 128 and compares against the scene silhouette. This measures outline detection. It does not establish fine matte accuracy, especially for glass and translucent packaging.
 
+## Intel GPU experiment
+
+The exact pinned SAM 2.1 Hiera Tiny encoder and decoder ran on Intel Iris Xe Graphics through OpenVINO 2026.5.0. The probe used an Ubuntu 24.04 runtime container pinned at `sha256:2c30e8daebc5bec3dd605d028c018ce97c1bdaeb1a9a908c550d7fd7eb859f49`. It mounted the render node only, ran without network, and compiled both graphs for `GPU` with FP32 precision. The decoder reported `GPU.0` and used fixed shapes for this prompt's single box and point. [OpenVINO Intel GPU configuration](https://docs.openvino.ai/2026/get-started/install-openvino/configurations/configurations-intel-gpu.html)
+
+On the synthetic meter, the selected 256 × 256 masks agreed pixel-for-pixel at the zero-logit threshold using the same normalized image and prompts. The single cold GPU run spent 21.2 s compiling and 21.6 s executing. The CPU run with ONNX Runtime 1.32.0 and two threads spent 0.21 s initializing and 2.62 s executing. These are single runs on this host. A separate BiRefNet-lite GPU attempt exited 137 under a 9 GiB container cap before producing an output.
+
+The CLI and worker continue to use their CPU configuration. GPU deployment and throughput across more than one fixture remain open.
+
 ```sh
 uv run --project tools/resaleflow-tools --locked --extra background-model python \
   tools/resaleflow-tools/sam2-smoke.py \
