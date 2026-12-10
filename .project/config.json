@@ -1,0 +1,67 @@
+{
+	"schemaVersion": 1,
+	"project": {
+		"name": "ResaleFlow",
+		"summary": "Private merchandise intake, research, merchandising and listing preparation workbench."
+	},
+	"documents": {
+		"project": "README.md",
+		"spec": "docs/RESALEFLOW-SPEC.md",
+		"design": "docs/RESALEFLOW-DESIGN.md"
+	},
+	"capabilities": {
+		"selected": [
+			"jobs",
+			"api-platform",
+			"observability",
+			"object-storage",
+			"email",
+			"webhooks",
+			"audit-log",
+			"cache-coordination",
+			"ai",
+			"search",
+			"realtime",
+			"notifications",
+			"import-export",
+			"ops-admin",
+			"invoice-ninja",
+			"stripe",
+			"medusa",
+			"charts-visualization",
+			"command-system",
+			"data-table",
+			"markdown-code",
+			"file-ui",
+			"rich-text",
+			"flow-canvas",
+			"internationalization",
+			"pwa-offline",
+			"organizations",
+			"authorization",
+			"feature-flags"
+		],
+		"deferred": [],
+		"excluded": []
+	},
+	"appearance": {
+		"colorMode": {
+			"supported": [
+				"light",
+				"dark"
+			],
+			"default": "system",
+			"userSelectable": true
+		},
+		"theme": {
+			"source": "custom",
+			"name": "resaleflow",
+			"reference": "docs/RESALEFLOW-DESIGN.md",
+			"file": ".project/theme.json"
+		},
+		"fonts": "system-fallback"
+	},
+	"skills": {
+		"manifest": ".project/skills.json"
+	}
+}

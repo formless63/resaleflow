@@ -7,7 +7,7 @@ test("public landing and protected return-after-login", async ({ page }) => {
 	);
 	await expect(
 		page.getByRole("heading", {
-			name: /start with the important parts/i,
+			name: "Resale workbench",
 		}),
 	).toBeVisible();
 
@@ -18,6 +18,7 @@ test("public landing and protected return-after-login", async ({ page }) => {
 		await page.getByRole("button", { name: `Continue with ${provider}` }).click();
 		const payload = (await signInRequest).postDataJSON();
 		expect(payload.callbackURL).toBe("/app/projects?view=recent");
+		await expect(page.getByRole("button", { name: `Continue with ${provider}` })).toBeEnabled();
 	}
 });
 
@@ -29,7 +30,7 @@ test("API contract, machine-auth boundary, and interactive docs", async ({
 	expect(documentResponse.ok()).toBe(true);
 	const document = await documentResponse.json();
 	expect(document.openapi).toBe("3.1.1");
-	expect(Object.keys(document.paths)).toEqual(["/api/v1/projects"]);
+	expect(Object.keys(document.paths)).toEqual(expect.arrayContaining(["/api/v1/projects", "/api/v1/resaleflow/read", "/api/v1/resaleflow/write"]));
 
 	const unauthorizedResponse = await request.get("/api/v1/projects");
 	expect(unauthorizedResponse.status()).toBe(401);
@@ -39,7 +40,7 @@ test("API contract, machine-auth boundary, and interactive docs", async ({
 	});
 
 	await page.goto("/docs/api");
-	await expect(page.getByText("Launchpad API", { exact: true }).first()).toBeVisible({
+	await expect(page.getByText("ResaleFlow API", { exact: true }).first()).toBeVisible({
 		timeout: 15_000,
 	});
 	await expect(page.getByText("List projects", { exact: true }).first()).toBeVisible();

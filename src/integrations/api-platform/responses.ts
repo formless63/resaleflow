@@ -9,6 +9,8 @@ export const apiErrorCodeSchema = z.enum([
 	"not_found",
 	"validation_error",
 	"rate_limited",
+	"conflict",
+	"storage_unavailable",
 	"internal_error",
 ]);
 

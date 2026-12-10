@@ -1,0 +1,131 @@
+name: ResaleFlow browser verification
+
+on:
+  pull_request:
+  push:
+    branches: [main, work/resaleflow-workbench]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      COMPOSE_FILE: compose.yaml:compose.storage.yaml:compose.email.yaml
+      COMPOSE_PROFILES: rustfs
+      COMPOSE_PROJECT_NAME: resaleflow-ci
+      APP_IMAGE: resaleflow-ci:local
+      APP_BASE_URL: http://127.0.0.1:3000
+      POSTGRES_DB: resaleflow_fixture
+      POSTGRES_USER: resaleflow_fixture
+      POSTGRES_PASSWORD: local-ci-fixture-only
+      BETTER_AUTH_SECRET: local-ci-fixture-only-resaleflow-auth
+      MAGIC_LINK_ENABLED: "true"
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+      SMTP_SECURITY: opportunistic
+      EMAIL_FROM_ADDRESS: resaleflow@example.test
+      EMAIL_FROM_NAME: ResaleFlow CI
+      STORAGE_BUCKET: resaleflow-fixture
+      STORAGE_REGION: us-east-1
+      STORAGE_ENDPOINT: http://rustfs:9000
+      STORAGE_ACCESS_KEY_ID: resaleflow-ci-storage
+      STORAGE_SECRET_ACCESS_KEY: local-ci-fixture-only-resaleflow-storage
+      STORAGE_DEV_ACCESS_KEY: resaleflow-ci-storage
+      STORAGE_DEV_SECRET_KEY: local-ci-fixture-only-resaleflow-storage
+      STORAGE_FORCE_PATH_STYLE: "true"
+      OTEL_SDK_DISABLED: "true"
+      E2E_BASE_URL: http://127.0.0.1:3000
+      RESALEFLOW_FIXTURE_MAILPIT: http://127.0.0.1:8025
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7.2.0
+        with: { node-version: 26.14.0 }
+      - uses: oven-sh/setup-bun@v2.2.0
+        with: { bun-version-file: package.json }
+      - name: Install locked dependencies and Chromium
+        run: |
+          node --version
+          bun --version
+          bun install --frozen-lockfile
+          bunx playwright install --with-deps chromium
+      - name: Build production application
+        run: |
+          docker compose config --quiet
+          docker compose build app
+      - name: Start fixture dependencies
+        run: docker compose up -d --wait postgres rustfs mailpit
+      - name: Create and check private fixture bucket
+        env:
+          STORAGE_ENDPOINT: http://127.0.0.1:9000
+          STORAGE_DEV_BOOTSTRAP: "true"
+          STORAGE_DEV_APP_ORIGIN: http://127.0.0.1:3000
+        run: |
+          bun -e 'import { waitForStorage } from "./scripts/storage-dev.ts"; await waitForStorage(process.env);'
+          bun run storage:bootstrap
+          bun run storage:check
+      - name: Apply migrations and start production application
+        run: |
+          docker compose run --rm migrate
+          docker compose run --rm jobs-migrate
+          docker compose up -d --wait app worker
+          curl --fail --silent --show-error http://127.0.0.1:3000/api/health             | jq -e '.status == "ok" and .environment == "production" and .checks.database == "ok"'
+          curl --fail --silent --show-error --retry 15 --retry-connrefused             --output /dev/null http://127.0.0.1:8025/api/v1/messages
+      - name: Verify passwordless intake, handoff and package export in Chromium
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ runner.temp }}/resaleflow-browser.json
+        run: |
+          bun run test:e2e e2e/resaleflow.e2e.ts e2e/stock-media.e2e.ts --workers=1 --reporter=dot,json
+          jq -e '.stats.expected > 0 and .stats.skipped == 0 and .stats.unexpected == 0' "$PLAYWRIGHT_JSON_OUTPUT_NAME"
+      - name: Verify optional offline image toolbox and HEIC studio
+        env:
+          APP_BASE_URL: http://127.0.0.1:3136
+          E2E_BASE_URL: http://127.0.0.1:3136
+          DATABASE_URL: postgresql://resaleflow_fixture:local-ci-fixture-only@127.0.0.1:5432/resaleflow_fixture
+          SMTP_HOST: 127.0.0.1
+          STORAGE_ENDPOINT: http://127.0.0.1:9000
+          RESALEFLOW_FIXTURE_STUDIO: "1"
+          RESALEFLOW_FIXTURE_DURABLE_STUDIO: "1"
+          RESALEFLOW_IMAGE_DURABLE: "1"
+          JOBS_CONCURRENCY: "1"
+          PLAYWRIGHT_JSON_OUTPUT_NAME: ${{ runner.temp }}/resaleflow-studio.json
+        run: |
+          python3 -m venv "$RUNNER_TEMP/resaleflow-uv"
+          "$RUNNER_TEMP/resaleflow-uv/bin/pip" install 'uv==0.13.0'
+          "$RUNNER_TEMP/resaleflow-uv/bin/uv" sync --locked --python 3.12 --project tools/resaleflow-tools
+          ./scripts/resaleflow-tools smoke
+          export RESALEFLOW_IMAGE_TOOLBOX="$PWD/scripts/resaleflow-tools"
+          docker compose stop worker
+          bun scripts/jobs-worker.ts >"$RUNNER_TEMP/studio-worker.log" 2>&1 &
+          worker_pid=$!
+          trap 'kill "$worker_pid" 2>/dev/null || true' EXIT
+          node node_modules/vite/bin/vite.js dev --host 127.0.0.1 --port 3136 --strictPort >"$RUNNER_TEMP/studio-vite.log" 2>&1 &
+          studio_pid=$!
+          trap 'kill "$studio_pid" "$worker_pid" 2>/dev/null || true' EXIT
+          if ! curl --fail --silent --show-error --retry 20 --retry-connrefused --retry-delay 1 http://127.0.0.1:3136/api/health; then
+            cat "$RUNNER_TEMP/studio-vite.log"
+            exit 1
+          fi
+          if ! bun run test:e2e e2e/resaleflow-studio.e2e.ts --workers=1 --reporter=dot,json; then
+            tail -n 75 "$RUNNER_TEMP/studio-vite.log"
+            tail -n 30 "$RUNNER_TEMP/studio-worker.log"
+            exit 1
+          fi
+          jq -e '.stats.expected == 1 and .stats.skipped == 0 and .stats.unexpected == 0' "$PLAYWRIGHT_JSON_OUTPUT_NAME"
+      - name: Show fixture diagnostics
+        if: failure()
+        run: |
+          docker compose ps -a
+          docker compose logs --tail=75 app worker postgres rustfs
+      - name: Remove fixture resources
+        if: always()
+        run: docker compose down --volumes --remove-orphans

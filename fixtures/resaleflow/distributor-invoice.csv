@@ -1,0 +1,8 @@
+Example Bench Supply,SUP-FIXTURE
+SYNTH-10031,2026-12-08,USD
+Description,Supplier part,Manufacturer part,Quantity,Unit price,Extended,Discount
+Blue desk lamp,EC-100,BL28-A,2,30.00,60.00,-3.00
+Lamp stand,EC-101,,3,20.00,60.00,
+Cotton shade,EC-103,,1,30.00,30.00,
+Subtotal,150.00
+Total,164.00,Invoice discount,-5.00,Freight,10.00,Tax,12.00

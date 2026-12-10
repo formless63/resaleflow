@@ -1,0 +1,87 @@
+{
+  "version": 1,
+  "kind": "invoice",
+  "source": {
+    "assetId": "76f1246a-f543-4067-8303-2c22068d60c7",
+    "sha256": "523a2020ad4287b7af15b93cb79be185b39b3bf806598473689c32be4a059fc1",
+    "method": "tabular",
+    "producer": "Synthetic invoice fixture"
+  },
+  "supplier": {
+    "name": "Example Bench Supply",
+    "identifier": "SUP-FIXTURE"
+  },
+  "documentNumber": "SYNTH-10031",
+  "documentDate": "2026-12-08",
+  "currency": {
+    "code": "USD",
+    "exponent": 2
+  },
+  "totals": {
+    "subtotal": "150.00",
+    "discount": "-5.00",
+    "freight": "10.00",
+    "tax": "12.00",
+    "total": "164.00",
+    "references": [
+      {
+        "kind": "row",
+        "row": 8,
+        "sheet": "Invoice"
+      }
+    ]
+  },
+  "lines": [
+    {
+      "id": "row-4",
+      "description": "Blue desk lamp",
+      "supplierPartNumber": "EC-100",
+      "manufacturerPartNumber": "BL28-A",
+      "orderedQuantity": 2,
+      "unitPrice": "30.00",
+      "extendedGoods": "60.00",
+      "discount": "-3.00",
+      "references": [
+        {
+          "kind": "row",
+          "row": 4,
+          "sheet": "Invoice",
+          "cell": "A4"
+        }
+      ]
+    },
+    {
+      "id": "row-5",
+      "description": "Lamp stand",
+      "supplierPartNumber": "EC-101",
+      "orderedQuantity": 3,
+      "unitPrice": "20.00",
+      "extendedGoods": "60.00",
+      "references": [
+        {
+          "kind": "row",
+          "row": 5,
+          "sheet": "Invoice"
+        }
+      ]
+    },
+    {
+      "id": "row-6",
+      "description": "Cotton shade",
+      "supplierPartNumber": "EC-103",
+      "orderedQuantity": 1,
+      "unitPrice": "30.00",
+      "extendedGoods": "30.00",
+      "references": [
+        {
+          "kind": "row",
+          "row": 6,
+          "sheet": "Invoice"
+        }
+      ]
+    }
+  ],
+  "notes": [
+    "Synthetic distributor document. All product identifiers are invented."
+  ]
+}

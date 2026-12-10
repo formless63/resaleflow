@@ -1,10 +1,13 @@
 import {
 	IconBell,
 	IconBuilding,
-	IconFolder,
+	IconClipboardList,
+	IconInbox,
 	IconKey,
 	IconLogout,
-	IconSparkles,
+	IconPackage,
+	IconPhoto,
+	IconTag,
 } from "@tabler/icons-react";
 import {
 	createFileRoute,
@@ -12,7 +15,6 @@ import {
 	Outlet,
 	redirect,
 } from "@tanstack/react-router";
-import { CommandPalette } from "#/components/command-system";
 import { ThemeSelector } from "#/components/theme-selector";
 import { getCurrentUser } from "#/features/projects/projects.functions";
 import { authClient } from "#/lib/auth-client";
@@ -31,125 +33,113 @@ export const Route = createFileRoute("/app")({
 	component: AppShell,
 });
 
+const navigation = [
+	["inbox", "Inbox", IconInbox],
+	["items", "Working items", IconPackage],
+	["requests", "Requests", IconClipboardList],
+	["proposals", "Proposals", IconTag],
+] as const;
+const navStyle =
+	"flex shrink-0 items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm font-medium text-muted-foreground hover:bg-accent hover:text-foreground";
+
 function AppShell() {
 	const { user } = Route.useRouteContext();
 	return (
-		<>
-			<CommandPalette
-				commands={[
-					{
-						id: "projects",
-						label: "Open projects",
-						execute: () => {
-							window.location.href = "/app/projects";
-						},
-					},
-					{
-						id: "notifications",
-						label: "Open notifications",
-						execute: () => {
-							window.location.href = "/app/notifications";
-						},
-					},
-				]}
-			/>
-			<div className="min-h-screen bg-muted/30 text-foreground">
-				<header className="border-b bg-background">
-					<div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-5">
+		<div className="min-h-screen bg-muted/35 text-foreground">
+			<header className="sticky top-0 z-20 border-b bg-background">
+				<div className="flex h-14 items-center justify-between gap-3 px-4 sm:px-6">
+					<Link
+						to="/app"
+						className="flex items-center gap-2.5 text-lg font-semibold tracking-tight"
+					>
+						<span className="rounded-lg bg-primary p-1.5 text-primary-foreground">
+							<IconPackage size={19} />
+						</span>
+						ResaleFlow
+					</Link>
+					<div className="flex items-center gap-2 sm:gap-4">
 						<Link
-							to="/app/projects"
-							className="flex items-center gap-2 font-semibold"
+							to="/app/notifications"
+							aria-label="Notifications"
+							className="rounded-lg p-2 hover:bg-accent"
 						>
-							<IconSparkles size={20} /> Launchpad
+							<IconBell size={18} />
 						</Link>
-						<div className="flex items-center gap-3">
-							<ThemeSelector />
-							<span className="hidden text-sm text-muted-foreground sm:block">
-								{user.email}
-							</span>
-							<button
-								type="button"
-								aria-label="Sign out"
-								className="rounded-lg border p-2"
-								onClick={async () => {
-									await authClient.signOut();
-									window.location.href = "/";
-								}}
-							>
-								<IconLogout size={18} />
-							</button>
-						</div>
+						<ThemeSelector />
+						<span className="hidden truncate text-sm text-muted-foreground lg:block">
+							{user.email}
+						</span>
+						<button
+							type="button"
+							aria-label="Sign out"
+							className="rounded-lg p-2 hover:bg-accent"
+							onClick={async () => {
+								await authClient.signOut();
+								window.location.assign("/");
+							}}
+						>
+							<IconLogout size={18} />
+						</button>
 					</div>
-				</header>
-				<div className="mx-auto grid max-w-6xl md:grid-cols-[190px_1fr]">
-					<aside className="border-r p-4 max-md:border-b">
-						<nav className="space-y-1">
-							<Link
-								to="/app/organizations"
-								search={{ invitation: undefined }}
-								className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium hover:bg-accent"
-								activeProps={{ className: "bg-accent" }}
-							>
-								<IconBuilding size={18} /> Organizations
-							</Link>
-							<Link
-								to="/app/files"
-								className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium hover:bg-accent"
-							>
-								Files
-							</Link>
-							<Link
-								to="/app/invoices"
-								className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium hover:bg-accent"
-							>
-								Invoices
-							</Link>
-							<Link
-								to="/app/payments"
-								className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium hover:bg-accent"
-							>
-								Payments
-							</Link>
-							<Link
-								to="/app/medusa"
-								className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium hover:bg-accent"
-							>
-								Commerce
-							</Link>
-							<Link
-								to="/app/transfers"
-								className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium hover:bg-accent"
-							>
-								Import / Export
-							</Link>
-							<Link
-								to="/app/notifications"
-								className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium hover:bg-accent"
-								activeProps={{ className: "bg-accent" }}
-							>
-								<IconBell size={18} /> Notifications
-							</Link>
-							<Link
-								to="/app/projects"
-								className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium hover:bg-accent"
-								activeProps={{ className: "bg-accent" }}
-							>
-								<IconFolder size={18} /> Projects
-							</Link>
-							<Link
-								to="/app/api-keys"
-								className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium hover:bg-accent"
-								activeProps={{ className: "bg-accent" }}
-							>
-								<IconKey size={18} /> API keys
-							</Link>
-						</nav>
-					</aside>
-					<main className="min-w-0 p-5 md:p-8">
-						<Outlet />
-					</main>
 				</div>
+			</header>
+			<div className="grid min-h-[calc(100vh-3.5rem)] grid-cols-[minmax(0,1fr)] md:grid-cols-[196px_minmax(0,1fr)]">
+				<aside className="min-w-0 border-b bg-background p-3 md:border-r md:border-b-0">
+					<nav
+						aria-label="Workbench"
+						className="grid grid-cols-2 gap-1 sm:flex md:flex-col"
+					>
+						{navigation.map(([view, label, Icon]) => (
+							<Link
+								key={view}
+								to="/app/workbench/$view"
+								params={{ view }}
+								search={(previous) => ({
+									org:
+										"org" in previous && typeof previous.org === "string"
+											? previous.org
+											: undefined,
+								})}
+								className={navStyle}
+								activeProps={{ className: "bg-accent text-accent-foreground" }}
+							>
+								<Icon size={18} /> {label}
+							</Link>
+						))}
+						<Link
+							to="/app/stock-media"
+							search={(previous) => ({
+								org:
+									"org" in previous && typeof previous.org === "string"
+										? previous.org
+										: undefined,
+							})}
+							className={navStyle}
+							activeProps={{ className: "bg-accent text-accent-foreground" }}
+						>
+							<IconPhoto size={18} /> Stock media
+						</Link>
+					</nav>
+					<nav
+						aria-label="Settings"
+						className="mt-2 flex gap-1 border-t pt-2 md:mt-6 md:flex-col md:pt-4"
+					>
+						<Link
+							to="/app/organizations"
+							search={{ invitation: undefined }}
+							className={navStyle}
+						>
+							<IconBuilding size={18} /> Organizations
+						</Link>
+						<Link to="/app/api-keys" className={navStyle}>
+							<IconKey size={18} /> API keys
+						</Link>
+					</nav>
+				</aside>
+				<main className="mx-auto w-full min-w-0 max-w-[1600px] p-4 sm:p-6 lg:px-9 lg:py-7">
+					<Outlet />
+				</main>
 			</div>
-		</>
+		</div>
 	);
 }

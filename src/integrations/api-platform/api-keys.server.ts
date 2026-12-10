@@ -7,7 +7,7 @@ import { apiPermissionsSchema } from "./permissions";
 export const createApiKeyInputSchema = z.object({
 	name: z.string().trim().min(1, "Name is required").max(32),
 	permissions: apiPermissionsSchema.refine(
-		(value) => value.projects.length > 0,
+		(value) => value.projects.length > 0 || Boolean(value.resaleflow?.length),
 		"Choose at least one permission",
 	),
 	expiresInDays: z.number().int().min(1).max(365).nullable(),

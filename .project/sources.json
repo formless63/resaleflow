@@ -1,0 +1,35 @@
+{
+	"schemaVersion": 1,
+	"entries": [
+		{
+			"id": "planning-baseline",
+			"type": "external-material",
+			"title": "ResaleFlow planning baseline",
+			"reference": "formless63/resaleflow-plan at 6a22d7658887b8fd9c238123306e8783eac5da877d9729be2fca30c36d180008"
+		},
+		{
+			"id": "owner-mandate",
+			"type": "external-material",
+			"title": "Approved autonomous implementation mandate",
+			"reference": "ResaleFlow autonomous implementation mandate 2026-12-09"
+		},
+		{
+			"id": "couchcad-workflow",
+			"type": "external-material",
+			"title": "CouchCAD local workspace and Studio handoff pattern",
+			"reference": "formless63/CouchCAD at d2a1916294a30a994c462ea1560312e0a3761492"
+		},
+		{
+			"id": "starter",
+			"type": "repository-file",
+			"title": "Imported starter guidance",
+			"path": "docs/STARTING-A-PROJECT.md"
+		},
+		{
+			"id": "design",
+			"type": "design-document",
+			"title": "ResaleFlow workbench design",
+			"path": "docs/RESALEFLOW-DESIGN.md"
+		}
+	]
+}

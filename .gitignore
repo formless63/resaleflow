@@ -17,3 +17,6 @@ playwright-report
 
 # Keep only the blank preview template; local preview secrets stay ignored.
 !.env.preview.example
+
+# Private ResaleFlow operating data
+.resaleflow/

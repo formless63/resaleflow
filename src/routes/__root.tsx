@@ -27,7 +27,11 @@ export const Route = createRootRouteWithContext<MyRouterContext>()({
 				content: "width=device-width, initial-scale=1",
 			},
 			{
-				title: "Launchpad — TanStack Start",
+				title: "ResaleFlow",
+			},
+			{
+				name: "description",
+				content: "Merchandise intake, evidence review and listing preparation.",
 			},
 		],
 		links: [
@@ -62,18 +66,20 @@ function RootDocument({ children }: { children: React.ReactNode }) {
 				<ColorModeSync />
 				{children}
 				<Toaster richColors />
-				<TanStackDevtools
-					config={{
-						position: "bottom-right",
-					}}
-					plugins={[
-						{
-							name: "Tanstack Router",
-							render: <TanStackRouterDevtoolsPanel />,
-						},
-						TanStackQueryDevtools,
-					]}
-				/>
+				{import.meta.env.DEV && import.meta.env.VITE_APP_DEVTOOLS === "true" ? (
+					<TanStackDevtools
+						config={{
+							position: "bottom-right",
+						}}
+						plugins={[
+							{
+								name: "Tanstack Router",
+								render: <TanStackRouterDevtoolsPanel />,
+							},
+							TanStackQueryDevtools,
+						]}
+					/>
+				) : null}
 				<Scripts />
 			</body>
 		</html>

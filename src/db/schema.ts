@@ -178,7 +178,29 @@ export const projects = pgTable(
 	],
 );
 
+export { listingDeliveries } from "#/features/resaleflow/delivery-schema";
+export {
+	invoiceReviews,
+	researchPackets,
+	researchSubmissions,
+} from "#/features/resaleflow/evidence-schema";
+export {
+	intakeAssets,
+	intakeBatches,
+	intakeObjects,
+	itemVersions,
+	proposalReviews,
+	proposals,
+	proposalVersions,
+	requestEvents,
+	workingItems,
+	workRequests,
+} from "#/features/resaleflow/schema";
 export { organizationNotes } from "../features/organizations/schema";
+export {
+	stockMedia,
+	stockMediaRevisions,
+} from "../features/resaleflow/stock-media-schema";
 export { auditEvents } from "../integrations/audit-log/schema";
 export { authorizationAssignments } from "../integrations/authorization/schema";
 export {
@@ -211,5 +233,4 @@ export {
 	stripeOperations,
 	stripeProjections,
 } from "../integrations/stripe/schema";
-
 export { fileUiFiles } from "./file-ui-schema";

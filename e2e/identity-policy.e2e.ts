@@ -46,7 +46,8 @@ test('tenant selection preserves personal ownership, denies member writes and pr
   flag=await flags.setOverride(db,operator,{key:flag.key,expectedRevision:flag.revision,targetKind:'tenant',targetId:tenantB,value:true});expect(await(await request.get('/api/flags',{headers:{Cookie:cookie}})).json()).toEqual({'beta.dashboard':true});
   for(const name of ['updateOrganizationNote','deleteOrganizationNote','addOrganizationNote']){const response=await call(name,{organizationId:tenantB,id:noteB,title:'Denied member write',userId:other,role:'owner'});const body=await response.text();expect(body).toContain('Organization operation is forbidden.');expect(body).not.toMatch(/SELECT |postgresql|organization_note/);}
   flag=await flags.setOverride(db,operator,{key:flag.key,expectedRevision:flag.revision,targetKind:'tenant',targetId:tenantB,value:false});
-  await page.getByRole('link',{name:'Projects',exact:true}).click();await expect(page.getByText('Identity personal project',{exact:true})).toBeVisible();await expect(page.getByRole('complementary',{name:'Beta dashboard'})).toHaveCount(0);await expect(page.getByText('Foreign private project',{exact:true})).toHaveCount(0);
+  // The product shell keeps the starter Projects route off the sidebar. Traverse the same-document history.
+  await page.goBack();await expect(page.getByText('Identity personal project',{exact:true})).toBeVisible();await expect(page.getByRole('complementary',{name:'Beta dashboard'})).toHaveCount(0);await expect(page.getByText('Foreign private project',{exact:true})).toHaveCount(0);
   // Delay a real Alpha projection, switch tenants, then release the old response.
   await page.getByRole('link',{name:'Organizations',exact:true}).click();await page.getByLabel('Active organization').selectOption(tenantA);await expect(page.getByText('Alpha private note',{exact:true})).toBeVisible();
   let entered!:()=>void,release!:()=>void,finished!:()=>void,aborted!:()=>void;const firstRead=new Promise<void>(r=>entered=r),gate=new Promise<void>(r=>release=r),oldFinished=new Promise<void>(r=>finished=r),requestAborted=new Promise<void>(r=>aborted=r);let firstRequest:import('@playwright/test').Request|undefined,interceptions=0;
@@ -54,9 +55,9 @@ test('tenant selection preserves personal ownership, denies member writes and pr
   const intercept=async(route:import('@playwright/test').Route)=>{if(interceptions++===0){firstRequest=route.request();const response=await route.fetch();expect(await response.json()).toEqual({'beta.dashboard':true});entered();await gate;try{await route.fulfill({response});}catch{/* Native fetch was aborted on unmount. */}finally{finished();}}else await route.continue();};
   await page.route('**/api/flags',intercept);
   try{
-   await page.getByRole('link',{name:'Projects',exact:true}).click();await firstRead;
+   await page.goBack();await firstRead;
    await page.getByRole('link',{name:'Organizations',exact:true}).click();await requestAborted;await page.getByLabel('Active organization').selectOption(tenantB);await expect(page.getByText('Beta shared note',{exact:true})).toBeVisible();
-   const fresh=page.waitForResponse(response=>new URL(response.url()).pathname==='/api/flags');await page.getByRole('link',{name:'Projects',exact:true}).click();expect(await(await fresh).json()).toEqual({'beta.dashboard':false});release();await oldFinished;await expect(page.getByRole('complementary',{name:'Beta dashboard'})).toHaveCount(0);
+   const fresh=page.waitForResponse(response=>new URL(response.url()).pathname==='/api/flags');await page.goBack();expect(await(await fresh).json()).toEqual({'beta.dashboard':false});release();await oldFinished;await expect(page.getByRole('complementary',{name:'Beta dashboard'})).toHaveCount(0);
   }finally{release();await page.unroute('**/api/flags',intercept);page.off('requestfailed',onFailure);}
   await expect(page.locator('vite-error-overlay')).toHaveCount(0);
   await pool.query('DELETE FROM member WHERE organization_id=$1 AND user_id=$2',[tenantB,owner]);await page.getByRole('link',{name:'Organizations',exact:true}).click();await expect(page.getByText('Beta shared note',{exact:true})).toHaveCount(0);const stale=await request.get('/api/flags',{headers:{Cookie:cookie}});expect(await stale.json()).toEqual({'beta.dashboard':false});

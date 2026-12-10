@@ -11,7 +11,7 @@ concurrency:
 
 jobs:
   add-on-matrix:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     outputs:
       capabilities: ${{ steps.catalog.outputs.capabilities }}
     steps:
@@ -23,7 +23,7 @@ jobs:
 
   custom-add-ons:
     needs: add-on-matrix
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     env:
       ADD_ON_TEST_DATABASE_URL: postgresql://starter:starter@127.0.0.1:5432/starter
       BETTER_AUTH_SECRET: add-on-ci-secret-with-at-least-32-characters
@@ -60,7 +60,7 @@ jobs:
       - run: bun run add-ons:test ${{ matrix.capability }}
 
   verify:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     env:
       DATABASE_URL: postgresql://starter:starter@127.0.0.1:5432/starter
       OPS_ADMIN_USER_IDS: ops-e2e-operator
@@ -184,7 +184,7 @@ jobs:
     name: Publish GHCR preview
     needs: [verify, custom-add-ons]
     if: github.event_name == 'workflow_dispatch' && github.repository == 'formless63/demo-starter-tanstack' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
       packages: write

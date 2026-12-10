@@ -1,0 +1,22 @@
+[project]
+name = "resaleflow-tools"
+version = "0.1.0"
+description = "Offline document and image tools for ResaleFlow"
+requires-python = "==3.12.*"
+dependencies = [
+    "defusedxml==0.7.1",
+    "ImageHash==4.3.2",
+    "invoice2data==1.2.1",
+    "opencv-python-headless==5.1.0.95",
+    "openpyxl==3.1.5",
+    "pdfplumber==0.11.11",
+    "Pillow==13.0.0",
+    "pillow-heif==1.9.0",
+    "zxing-cpp==3.2.1",
+]
+
+[tool.uv]
+package = false
+
+[project.optional-dependencies]
+background-model = ["onnxruntime==1.32.0"]

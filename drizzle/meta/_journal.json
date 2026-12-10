@@ -127,6 +127,34 @@
       "when": 1790953910737,
       "tag": "0019_feature_flags_v1",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1796798911009,
+      "tag": "0018_resaleflow_workbench",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1796799794326,
+      "tag": "0019_resaleflow_evidence",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1796799924228,
+      "tag": "0020_resaleflow_delivery",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1796826043370,
+      "tag": "0021_resaleflow_stock_media",
+      "breakpoints": true
     }
   ]
 }
