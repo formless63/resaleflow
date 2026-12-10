@@ -9,6 +9,7 @@ from image_masks import grabcut_mask
 from image_recipe import recipe_from
 from image_review import photo_review
 from imaging import image_edit, image_inspect, load_image, register_heif
+from pair_matte import pair_matte
 
 
 def encode(image, image_format="PNG", **options):
@@ -335,6 +336,69 @@ def check_photo_review(scratch):
         raise AssertionError("Photo review accepted an over-limit set.")
 
 
+def check_optics(scratch):
+    from PIL import Image, ImageDraw
+
+    fixture = Image.new("RGBA", (121, 121), (100, 80, 60, 255))
+    ImageDraw.Draw(fixture).rectangle((40, 40, 80, 80), fill=(250, 225, 200, 255))
+    source = encode(fixture)
+    recipe = {
+        "schemaVersion": 2,
+        "sourceSha256": receipt(source)["sha256"],
+        "lensK1": 0.15,
+        "highlightSoftening": 0.4,
+    }
+    first = scratch / "optics.png"
+    report = image_edit(source, recipe, None, first)
+    assert (
+        report["output"]
+        == image_edit(source, recipe, None, scratch / "optics-replay.png")["output"]
+    )
+    with Image.open(first) as result:
+        assert result.getpixel((20, 60)) == (100, 80, 60, 255)
+        assert result.getpixel((0, 0))[3] == 0
+        assert result.getpixel((60, 60)) == (229, 206, 183, 255)
+
+
+def check_pair_matte(scratch):
+    from PIL import Image
+
+    def encode_srgb(value):
+        return round(255 * (1.055 * value ** (1 / 2.4) - 0.055)) if value else 0
+
+    dark = Image.new("RGB", (100, 100), "black")
+    light = Image.new("RGB", dark.size, "white")
+    for image, background in ((dark, 0), (light, 1)):
+        for opacity, box in ((0.35, (20, 30, 60, 70)), (1, (60, 30, 80, 70))):
+            color = tuple(
+                encode_srgb(opacity * value + (1 - opacity) * background)
+                for value in (0.6, 0.3, 0.1)
+            )
+            image.paste(color, box)
+    dark_data, light_data = encode(dark), encode(light)
+    target = scratch / "pair-matte.png"
+    result = pair_matte(dark_data, light_data, 0, 255, target)
+    with Image.open(target) as actual:
+        assert actual.getpixel((0, 0)) == (0, 0, 0, 0)
+        assert abs(actual.getpixel((40, 50))[3] - 0.35 * 255) <= 2
+        assert actual.getpixel((70, 50))[3] == 255
+        assert all(
+            abs(actual_value - encode_srgb(expected)) <= 2
+            for actual_value, expected in zip(
+                actual.getpixel((40, 50))[:3], (0.6, 0.3, 0.1), strict=True
+            )
+        )
+    assert result["partialAlphaFraction"] == 0.16
+    assert result["output"] == receipt(target.read_bytes())
+    rejected = scratch / "pair-rejected.png"
+    try:
+        pair_matte(light_data, dark_data, 0, 255, rejected)
+    except InvalidInput:
+        assert not rejected.exists()
+    else:
+        raise AssertionError("Reversed exposures were accepted.")
+
+
 def run(scratch):
     tests = [
         (
@@ -371,6 +435,15 @@ def run(scratch):
             "photo review preserves order, duplicates and diagnostic evidence",
             check_photo_review,
         )
+    )
+    tests.extend(
+        [
+            ("radial optics, highlight softening and exact replay", check_optics),
+            (
+                "paired backgrounds recover soft opacity and reject reversed exposures",
+                check_pair_matte,
+            ),
+        ]
     )
     for _, test in tests:
         test(scratch)

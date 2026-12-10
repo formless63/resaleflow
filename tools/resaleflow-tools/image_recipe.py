@@ -47,6 +47,8 @@ V1_FIELDS = {
     "maskSha256": DIGEST,
 }
 V2_FIELDS = {
+    "lensK1": interval(-0.18, 0.18),
+    "highlightSoftening": interval(0, 0.5),
     "straightenDegrees": interval(-15, 15),
     "whiteBalance": array(interval(0.75, 1.25), 3),
     "contrastFactor": interval(0.75, 1.25),
@@ -236,6 +238,10 @@ def validate_corrections(corrections):
 
 
 def validate_v2(recipe):
+    if not between(recipe.get("lensK1", 0), -0.18, 0.18):
+        raise InvalidInput("lensK1 must be between -0.18 and 0.18.")
+    if not between(recipe.get("highlightSoftening", 0), 0, 0.5):
+        raise InvalidInput("highlightSoftening must be between 0 and 0.5.")
     if not between(recipe.get("straightenDegrees", 0), -15, 15):
         raise InvalidInput("straightenDegrees must be between -15 and 15.")
     if not numbered_array(recipe.get("whiteBalance", [1, 1, 1]), 3, 0.75, 1.25):
@@ -271,6 +277,10 @@ def validate_v2(recipe):
 def recipe_digest(recipe):
     """Hash the validated JSON object with sorted keys and no insignificant whitespace."""
     encoded = json.dumps(
-        recipe, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False
+        recipe,
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=True,
+        allow_nan=False,
     ).encode("ascii")
     return receipt(encoded)["sha256"]

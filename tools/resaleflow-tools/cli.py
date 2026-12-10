@@ -99,6 +99,13 @@ REGISTRY = {
         "example": "image mask original.jpg --method grabcut --rectangle 0.15 0.15 0.85 0.85 --output mask.png",
         "result": "Output mask digest and model provenance",
     },
+    "image.pair-matte": {
+        "summary": "Estimate soft opacity from two aligned photos with locked exposure and different neutral backgrounds.",
+        "permission": "Local file read and private scratch write",
+        "sideEffects": ["Creates one RGBA PNG at a new path"],
+        "example": "image pair-matte dark.png light.png --output matte.png",
+        "result": "Both source digests, background levels, alpha diagnostics and output digest",
+    },
     "image.sam2-mask": {
         "summary": "Generate a source-bound grayscale mask from a box and foreground or background points.",
         "permission": "Local file read and private scratch write",
@@ -191,6 +198,12 @@ def parse_args():
     edit.add_argument("--recipe", type=Path, required=True)
     edit.add_argument("--mask", type=Path)
     edit.add_argument("--output", type=Path, required=True)
+    matte = actions.add_parser("pair-matte")
+    matte.add_argument("file", type=Path)
+    matte.add_argument("light", type=Path)
+    matte.add_argument("--dark-level", type=int, default=0)
+    matte.add_argument("--light-level", type=int, default=255)
+    matte.add_argument("--output", type=Path, required=True)
     mask = actions.add_parser("mask")
     mask.add_argument("file", type=Path)
     mask.add_argument("--method", choices=["birefnet", "grabcut"], default="birefnet")
@@ -311,7 +324,7 @@ def document_action(args):
 
 def image_action(args):
     if (
-        args.action in ("contact-sheet", "edit", "mask", "sam2-mask")
+        args.action in ("contact-sheet", "edit", "mask", "sam2-mask", "pair-matte")
         and args.output.suffix.lower() != ".png"
     ):
         raise InvalidInput("Use a .png derivative output path.")
@@ -337,6 +350,16 @@ def image_action(args):
         return {"recipe": recipe, "recipeSha256": recipe_digest(recipe)}
     source = read_file(args.file)
     match args.action:
+        case "pair-matte":
+            from pair_matte import pair_matte
+
+            return pair_matte(
+                source,
+                read_file(args.light),
+                args.dark_level,
+                args.light_level,
+                args.output,
+            )
         case "inspect":
             return image_inspect(source)
         case "ocr":

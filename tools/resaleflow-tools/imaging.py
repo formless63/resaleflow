@@ -3,7 +3,7 @@
 import io
 from functools import cache
 from importlib.metadata import version
-from math import ceil, cos, radians, sin
+from math import ceil, cos, hypot, radians, sin
 
 from common import MAX_PIXELS, MIB, InvalidInput, read_file, receipt, write_new
 from image_recipe import recipe_digest, validate_recipe
@@ -302,9 +302,38 @@ def png_bytes(image):
     return output.getvalue()
 
 
+def radial_lens(image, coefficient):
+    import cv2
+    import numpy as np
+    from PIL import Image
+
+    width, height = image.size
+    center_x, center_y = (width - 1) / 2, (height - 1) / 2
+    radius = max(hypot(center_x, center_y), 1)
+    horizontal = (np.arange(width, dtype=np.float32)[None, :] - center_x) / radius
+    premultiplied = np.asarray(image.convert("RGBa"))
+    output = Image.new("RGBa", image.size)
+    for top in range(0, height, 128):
+        vertical = (
+            np.arange(top, min(top + 128, height), dtype=np.float32)[:, None] - center_y
+        ) / radius
+        scale = 1 + coefficient * (horizontal**2 + vertical**2)
+        tile = cv2.remap(
+            premultiplied,
+            horizontal * scale * radius + center_x,
+            vertical * scale * radius + center_y,
+            cv2.INTER_LINEAR,
+            borderMode=cv2.BORDER_CONSTANT,
+        )
+        output.paste(Image.fromarray(tile, mode="RGBa"), (0, top))
+    return output.convert("RGBA")
+
+
 def edit_geometry(image, recipe):
     from PIL import Image
 
+    if recipe.get("lensK1"):
+        image = radial_lens(image, recipe["lensK1"])
     if "perspective" in recipe:
         image = apply_perspective(image, recipe["perspective"])
     if "crop" in recipe:
@@ -340,7 +369,13 @@ def edit_tone(image, recipe):
     from PIL import Image, ImageEnhance
 
     if (
-        not {"whiteBalance", "exposureFactor", "contrastFactor", "saturationFactor"}
+        not {
+            "whiteBalance",
+            "exposureFactor",
+            "contrastFactor",
+            "saturationFactor",
+            "highlightSoftening",
+        }
         & recipe.keys()
     ):
         return image
@@ -360,6 +395,20 @@ def edit_tone(image, recipe):
         colors = ImageEnhance.Contrast(colors).enhance(recipe["contrastFactor"])
     if "saturationFactor" in recipe:
         colors = ImageEnhance.Color(colors).enhance(recipe["saturationFactor"])
+    softening = recipe.get("highlightSoftening", 0)
+    if softening:
+        # Follow the brightest channel to compress highlights without changing channel ratios.
+        import numpy as np
+
+        for top in range(0, colors.height, 128):
+            box = (0, top, colors.width, min(top + 128, colors.height))
+            tile = np.asarray(colors.crop(box), dtype=np.float32)
+            peak = np.max(tile, axis=2, keepdims=True)
+            softened = np.clip((peak - 192) / 63, 0, 1) ** 2 * (softening * 63)
+            factor = 1 - softened / np.maximum(peak, 1)
+            colors.paste(
+                Image.fromarray(np.rint(tile * factor).astype(np.uint8)), box[:2]
+            )
     colors.putalpha(alpha)
     return colors
 
