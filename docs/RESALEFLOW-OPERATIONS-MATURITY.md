@@ -42,7 +42,7 @@ docker compose -f compose.research.yaml --profile research up -d --wait search
 export RESALEFLOW_SEARXNG_URL=http://127.0.0.1:8888
 ```
 
-The example search profile should stay private. It uses a pinned SearXNG image on a dedicated network and publishes only to loopback. The sample engine list is an operator-editable starting point. Each engine is independently subject to access restrictions and upstream availability. Search can run independently of the workbench and its data services. [SearXNG container configuration](https://docs.searxng.org/admin/installation-docker.html)
+The example search profile uses the unmodified SearXNG image under AGPL-3.0-or-later on a dedicated network and publishes only to loopback. It communicates with the application tooling over HTTP. The application uses the separate MIT-licensed `robots-parser` 3.1.2 dependency. The sample engine list is an operator-editable starting point. Each engine is independently subject to access restrictions and upstream availability. Search can run independently of the workbench and its data services. [SearXNG container configuration](https://docs.searxng.org/admin/installation-docker.html) · [SearXNG license](https://github.com/searxng/searxng/blob/master/LICENSE) · [robots-parser license](https://github.com/samclarke/robots-parser/blob/master/LICENSE.md)
 
 For offline parsing and imaging, choose the base toolbox or the OCR target:
 
@@ -54,3 +54,36 @@ docker compose -f compose.toolbox.yaml --profile toolbox run --rm toolbox smoke
 ```
 
 The toolbox uses Python 3.12.15, uv 0.13.0 and the existing locked dependencies. The OCR target adds Debian Tesseract 5.3.0 and English language data. Run against operator-owned private folders mounted at `/work`, with write permission only on the output mount for the selected container UID. Images are separate from the thin app. Set `RESALEFLOW_TOOLBOX_CPU_MODELS=1` at build time for the pinned ONNX runtime. Mount verified model files separately and set resource limits appropriate for the model. The default 2 GiB is for base document and photo operations. The measured BiRefNet-lite peak on this host needs substantially more memory. Use the [segmentation manifest](RESALEFLOW-SEGMENTATION.md) for exact model versions and separate licensing and hardware results. No additional GPU backend was tested in this increment.
+
+## Completed-sale import
+
+Map only documented single-sale observations to the row format in `bun run resaleflow tools`. Paste the SHA-256 of the retained screenshot, export or observation record into the source block. Use a stable source row or listing reference, exact decimal strings, and `null` for an undisclosed sale amount. An omitted shipping amount remains unknown. Keep aggregate Seller Hub metrics as separately cited observations.
+
+```json
+{
+  "source": {
+    "kind": "operator-observation",
+    "sha256": "<64 lowercase hex characters>",
+    "observedAt": "2026-12-10",
+    "retentionBasis": "Permission to retain this capture is recorded with the task."
+  },
+  "rows": [
+    {
+      "sourceRow": "row 4",
+      "market": "eBay US",
+      "soldAt": "2026-12-04",
+      "price": null,
+      "currency": "USD",
+      "saleType": "best_offer"
+    }
+  ]
+}
+```
+
+Run `bun run resaleflow sold-import observations.json capture.png > comparables.json`. A changed source digest aborts import. Review invalid rows and link valid Netlibs comparables to the exact item packet and source evidence before submitting. Import is local and does not contact eBay or save to the database. It records the documented observations supplied by the operator.
+
+## Qualification
+
+- The pinned SearXNG 2026.12.6-410179429 container returned ten results for a public domain query. The CLI projected the requested five. An independent local wire test verified ranked preferences, duplicate suppression, rate-limit diagnostics and no automatic retry. Direct HTTPS collection of the IANA example page preserved 577 bytes and a matching SHA-256. A native toolbox fixture accepted a truthful PNG header, measured its dimensions and hash, and rejected a false JPEG header.
+- The OCR toolbox passed all 16 smoke groups in a read-only container with networking disabled, a 2 GiB limit and no capabilities. The private one-page mixed-invoice fixture retained three lines and reconciled USD 92.40. Host native extraction took 0.14 s and about 43 MiB peak RSS. Native plus Tesseract comparison took 0.76 s and about 83 MiB and recovered a SKU printed only in the raster layer. These single-process timings include startup and describe this fixture only.
+- The production build and all 30 Chromium tests passed on application checkpoint `3ec7f3d`. Chromium used a dedicated PostgreSQL browser database and private synthetic object bucket, including mixed intake and exact exports, stock review and the existing studio worker. The first hosted product workflow passed on that checkpoint. The follow-up adds the OCR container smoke and the online and sold-import fixtures to hosted product CI. See the existing [synthetic GUI screenshots](screenshots) for workbench navigation. [First product CI](https://github.com/formless63/resaleflow/actions/runs/48711568087) · [Draft PR checks](https://github.com/formless63/resaleflow/pull/2/checks)

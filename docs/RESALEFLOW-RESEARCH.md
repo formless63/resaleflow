@@ -21,6 +21,8 @@ The starter already uses Netlibs S3 Storage and File Delivery for private asset 
 
 Market Research validates evidence references and packet binding. Source truth, listing readiness, and image rights remain review decisions. Useful supplied HTML and completed-sale evidence can be processed offline. The [agent CLI collects authorized public sources](RESALEFLOW-OPERATIONS-MATURITY.md#agent-workflow) through a bounded direct request with DNS, TLS and robots enforcement. An isolated scripted browser and persistent cross-process pacing remain separate work.
 
+Keep retained page bytes and the collector receipt in the private research workspace. When the source permits internal retention, upload an exact byte copy with a `.txt` extension through the existing Inbox and cite the asset and SHA-256 in the research packet. The app serves it as inert text. Keep provider excerpts and extraction output separate from reviewed claims.
+
 ## Workbench evidence
 
 Working items can create research packets linked to their exact revision. The packet download includes the Netlibs packet, prompt, and output schema. The item view reports older packets after a revision and retains validated full or partial agent submissions. The retained result view shows normalized records and validation diagnostics. The invoice view accepts normalized review JSON for the selected source asset, verifies its digest, and shows documented quantities and reconciled totals.
