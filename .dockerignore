@@ -6,3 +6,8 @@ playwright-report
 .agents
 .claude
 .github
+.local
+.output
+.resaleflow
+**/.venv
+**/__pycache__
