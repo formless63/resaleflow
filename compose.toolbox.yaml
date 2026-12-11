@@ -20,4 +20,4 @@ services:
     mem_limit: ${RESALEFLOW_TOOLBOX_MEMORY:-2g}
     cpus: 2
     pids_limit: 128
-    tmpfs: ["/tmp:size=128m,mode=1777"]
+    tmpfs: ["/tmp:size=512m,mode=1777"]
