@@ -296,16 +296,11 @@ test("mixed intake, two-session handoff, exact human approval and portable ZIP",
 		await page.getByRole("button", { name: "Compare PDF and extraction" }).click();
 		const sourceReview = page.getByRole("region", { name: "Document source review" });
 		await expect(sourceReview.locator("canvas").first()).toBeVisible();
-		const localReport = {
-			kind: "pdf",
-			source: { sha256: "0".repeat(64) },
-			pages: [{
-				page: 1, text: "Fixture native text", reader: { name: "pdfplumber" },
-				ocrComparison: { status: "available", candidate: {
-					text: "Fixture OCR text", reader: { name: "tesseract" },
-				}},
-			}],
-		};
+		const localReport = JSON.parse(
+			await readFile("fixtures/resaleflow/synthetic-toolbox-invoice.extraction.json", "utf8"),
+		);
+		expect(localReport.source.sha256).toBe(createHash("sha256").update(pdf).digest("hex"));
+		localReport.source.sha256 = "0".repeat(64);
 		const attachReport = () => sourceReview.getByLabel("Toolbox extraction report").setInputFiles({
 			name: "report.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(localReport)),
 		});
@@ -313,9 +308,10 @@ test("mixed intake, two-session handoff, exact human approval and portable ZIP",
 		await expect(sourceReview.getByRole("alert")).toContainText("SHA-256 does not match");
 		localReport.source.sha256 = createHash("sha256").update(pdf).digest("hex");
 		await attachReport();
-		await expect(sourceReview.getByText("Fixture native text")).toBeVisible();
-		await expect(sourceReview.getByText("Fixture OCR text")).toBeVisible();
-		if (process.env.RESALEFLOW_FIXTURE_SCREENSHOTS)
+		await expect(sourceReview.getByRole("heading", { name: "Native PDF text" })).toBeVisible();
+		await expect(sourceReview.getByRole("heading", { name: "OCR comparison" })).toBeVisible();
+		await expect(sourceReview.getByText("FIXTURE-2026-12", { exact: false })).toHaveCount(2);
+		if (process.env.RESALEFLOW_FIXTURE_SCREENSHOTS || process.env.RESALEFLOW_DOCUMENT_SCREENSHOT)
 			await sourceReview.screenshot({ path: "docs/screenshots/document-source-review.png" });
 		await sourceReview.getByRole("button", { name: "Close source comparison" }).click();
 		await page.getByLabel("Acquisition document").selectOption(document.id);
