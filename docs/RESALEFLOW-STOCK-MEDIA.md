@@ -28,3 +28,17 @@ Rights decisions use the passwordless human workbench. Machine keys may record a
 ## Verification
 
 Use a fresh migrated synthetic loopback database named `resaleflow_stock_check` and run `RESALEFLOW_STOCK_TEST=1 bun run test src/features/resaleflow/stock-media.integration.test.ts`. The product browser workflow also runs `e2e/stock-media.e2e.ts` with real Mailpit and S3-compatible storage fixtures.
+
+## Retrieve an authorized original
+
+After checking the source terms and receiving authority to download the image, record that basis in a private input file.
+
+```json
+{
+  "url": "https://media.example.org/product/rf-37.png",
+  "retrievalAuthorized": true,
+  "permissionBasis": "Supplier media pack terms recorded in the private research packet."
+}
+```
+
+Run `bun run resaleflow stock-collect permission.json rf-37.png > retrieval.json`. It checks robots policy, verifies public DNS and TLS, enforces an 8 MiB limit, and decodes JPEG, PNG or WebP with the locked toolbox. The image is saved only after its detected format and hash match the response. The receipt includes retrieval date, source SHA-256, dimensions and the operator's stated authorization basis. Publication rights are unverified. Retain the receipt in the private research workspace and use the existing Inbox upload and Stock media candidate form to register the verified variant. Machine registration remains available through `evidence-write`.

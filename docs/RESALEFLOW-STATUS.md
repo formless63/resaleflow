@@ -42,6 +42,16 @@ Planning baseline `6a22d7658887b8fd9c238123306e8783eac5da877d9729be2fca30c36d180
 - Checkpoint `8e4910d` passed all 30 Chromium tests locally against the production build with the optional studio worker enabled. Its root check passed with 465 tests. All four fixture-dependent cases passed separately against dedicated PostgreSQL and RustFS fixtures. Both hosted ResaleFlow product workflows passed with the studio worker enabled. The LAN workbench has batch editing and optics controls. Background saves require explicit configuration and a worker and are off on the LAN preview. [Push product CI](https://github.com/formless63/resaleflow/actions/runs/48469029694) · [PR product CI](https://github.com/formless63/resaleflow/actions/runs/48469034911)
 - Synthetic optics fixtures check radial geometry, highlight compression and byte-identical replay. The paired-background matte recovers fractional alpha and color from linear-light composites and refuses reversed exposures. The CLI keeps both source digests. The [Intel GPU experiment](RESALEFLOW-SEGMENTATION.md#intel-gpu-experiment) matched the binary CPU SAM mask on one image. Real camera and production GPU checks are pending.
 
+## Research and operations increment
+
+The stacked operations branch adds SearXNG search, public HTTPS product collection, authorized CLI stock-image retrieval, native/OCR comparison on selected PDF pages, private invoice profiles and standalone Toolbox Compose targets. It also includes isolated Chromium capture, original PDF and stock review, revisioned intake regrouping, and restartable saves for reviewed image batches. Use the [implementation ledger and examples](RESALEFLOW-OPERATIONS-MATURITY.md) for verified scope and remaining work. Listing-package v1 and the companion receipt branch retain their existing roles.
+
+## Current verification and manual
+
+- The local root check passed 470 tests with six fixture-dependent skips and a production build. The production Node application passed all 30 Chromium cases with the optional worker enabled in the browser fixture. A separate restart rehearsal queued two saves before starting the worker and verified both reviewed derivative digests after completion.
+- The current OpenAPI response schemas were checked against Scalar validation and include the regrouping revision, preserved upload label and write receipt. The local Chromium capture passed both fixture cases with the network-disabled container. A separate public example capture succeeded.
+- The [user manual](../manual/index.md) includes the first-day walkthrough, screenshots, sample files, reference architecture, troubleshooting and an [API and CLI guide](../manual/reference/api.md). Maintainers can use the [locked static build instructions](../manual/build/README.md). Open the [LAN manual](http://192.168.1.227:3137), [workbench](http://192.168.1.227:3130) or [synthetic sign-in inbox](http://192.168.1.227:3135). Queueing bulk image saves requires the optional configured worker.
+
 ## Acceptance coverage
 
 | Scenario | Verified path | Remaining coverage |
@@ -56,9 +66,9 @@ Planning baseline `6a22d7658887b8fd9c238123306e8783eac5da877d9729be2fca30c36d180
 ## Continue next
 
 1. Review draft PR CI and keep additive migrations frozen. Exercise backed-up private assets and database together in a restore rehearsal.
-2. Add inbox re-grouping and an item/line split-and-merge transaction, then richer acquisition and inspection evidence. Keep corrections revisioned.
-3. Extend the [photo studio](RESALEFLOW-PHOTOGRAPHY.md) with detached batch and preview jobs and reusable generated masks. Verify the paired-background matte on real captures and qualify physical devices and GPU inference.
-4. Implement the [Loxep receiver contract](RESALEFLOW-LOXEP.md) in Loxep in its own reviewed task. Qualify staged media, conflict handling, inventory reconciliation and callbacks synthetically before any real account connection.
+2. Add an atomic item and invoice-line split-and-merge transaction, coordinate overlays and richer acquisition evidence. Keep corrections revisioned.
+3. Extend the [photo studio](RESALEFLOW-PHOTOGRAPHY.md) with durable preview rendering, bulk cancellation and reusable generated masks. Verify the paired-background matte on real captures and qualify physical devices and GPU inference.
+4. Coordinate the [Loxep receiver contract](RESALEFLOW-LOXEP.md) and receipt polling with the companion agent. Qualify cross-application staged media, conflict handling, inventory reconciliation and callbacks synthetically before any real account connection.
 5. Add workbench-native search/index projections, durable notifications and deterministic retry jobs. Qualify an authorized completed-sale source before expanding valuation.
 6. Keep the optional toolbox local unless distribution and execution isolation have been reviewed. Evaluate wider invoice2data supplier coverage, Docling, PaddleOCR, more weight-licensed segmentation models, Crawl4AI and SearXNG. No live marketplace activity has been exercised.
 

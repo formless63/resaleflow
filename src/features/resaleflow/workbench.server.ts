@@ -23,6 +23,7 @@ import { invoiceReviews } from "./evidence-schema";
 import {
 	intakeAssets,
 	intakeBatches,
+	intakeGroupingRevisions,
 	intakeObjects,
 	itemVersions,
 	proposalReviews,
@@ -179,6 +180,16 @@ export const assetFields = {
 	mediaType: intakeObjects.mediaType,
 	sha256: intakeObjects.sha256,
 };
+async function getGroupingRevision(tx: Transaction, batchId: string) {
+	const [row] = await tx
+		.select({ revision: intakeGroupingRevisions.revision })
+		.from(intakeGroupingRevisions)
+		.where(eq(intakeGroupingRevisions.batchId, batchId))
+		.orderBy(desc(intakeGroupingRevisions.revision))
+		.limit(1);
+	return row?.revision ?? 0;
+}
+
 export async function assetsByIds(
 	tx: Transaction,
 	organizationId: string,
@@ -295,8 +306,19 @@ export async function readWorkbench(actor: Actor, command: ReadCommand) {
 						),
 					);
 				if (!batch) notFound();
+				const groupingRevision = await getGroupingRevision(tx, batch.id);
 				const assets = await tx
-					.select(assetFields)
+					.select({
+						...assetFields,
+						uploadGroup: intakeAssets.group,
+						group: sql<string>`coalesce((
+							select ${intakeGroupingRevisions.group} from ${intakeGroupingRevisions}
+							where ${intakeGroupingRevisions.batchId} = ${intakeAssets.batchId}
+								and ${intakeGroupingRevisions.revision} <= ${groupingRevision}
+								and ${intakeGroupingRevisions.assetIds} ? ${intakeAssets.id}::text
+							order by ${intakeGroupingRevisions.revision} desc limit 1
+						), ${intakeAssets.group})`,
+					})
 					.from(intakeAssets)
 					.innerJoin(intakeObjects, eq(intakeAssets.objectId, intakeObjects.id))
 					.where(
@@ -306,7 +328,7 @@ export async function readWorkbench(actor: Actor, command: ReadCommand) {
 						),
 					)
 					.orderBy(intakeAssets.createdAt, intakeAssets.id);
-				return { batch, assets };
+				return { batch, assets, groupingRevision };
 			}
 			case "items.list":
 				return page(
@@ -1017,6 +1039,62 @@ export async function writeWorkbench(actor: Actor, command: WriteCommand) {
 				)
 					return existing;
 				return conflict("This batch ID already exists.");
+			}
+			case "inbox.regroup": {
+				const [batch] = await tx
+					.select({ id: intakeBatches.id })
+					.from(intakeBatches)
+					.where(
+						and(
+							eq(intakeBatches.id, command.batchId),
+							eq(intakeBatches.organizationId, organizationId),
+						),
+					)
+					.for("update");
+				if (!batch) notFound();
+
+				const assetIds = [...command.assetIds].sort();
+				const [existing] = await tx
+					.select()
+					.from(intakeGroupingRevisions)
+					.where(
+						and(
+							eq(intakeGroupingRevisions.id, command.id),
+							eq(intakeGroupingRevisions.batchId, batch.id),
+						),
+					);
+				if (existing) {
+					if (
+						existing.revision === command.expectedRevision + 1 &&
+						existing.group === command.group &&
+						isDeepStrictEqual(existing.assetIds, assetIds)
+					)
+						return existing;
+					conflict("This grouping change ID already exists.");
+				}
+
+				const revision = await getGroupingRevision(tx, batch.id);
+				if (revision !== command.expectedRevision)
+					conflict(
+						"The batch groups changed. Reload the batch and review your selection.",
+					);
+				const assets = await assetsByIds(tx, organizationId, assetIds);
+				if (assets.some((asset) => asset.batchId !== batch.id)) notFound();
+				const [saved] = await tx
+					.insert(intakeGroupingRevisions)
+					.values({
+						id: command.id,
+						batchId: batch.id,
+						revision: revision + 1,
+						assetIds,
+						group: command.group,
+						createdBy: actorId(actor),
+					})
+					.onConflictDoNothing()
+					.returning();
+				if (!saved) conflict("This grouping change ID already exists.");
+				await audit(tx, actor, command.action, batch.id, saved.revision);
+				return saved;
 			}
 			case "items.create":
 			case "items.revise":

@@ -92,3 +92,34 @@ The local smoke covers the three-line invoice with freight, tax and discount, an
 Inputs must be regular files up to 24 MiB. PDF extraction has a page cap and bounded text projections. XLSX inspection limits expanded ZIP size and entry count without extracting entries to disk. Image reads cap decoded pixels, and contact sheets cap the number of sources. Linux runs impose CPU and address-space limits. For unknown or hostile inputs, run the toolbox inside an isolated process with read-only mounted inputs, a private output directory and limits on CPU, memory and wall time. Avoid opening documents in automated environments with access to secrets.
 
 Docling and PaddleOCR need layout/scan comparisons and a verified weight manifest. The first workflow uses pdfplumber, invoice2data and optional Tesseract. The workbench previews original PDFs with PDF.js through a private authenticated download. The optional model uses a pinned ONNX runtime directly to keep inference and model acquisition explicit. Sharp is a candidate for app-side thumbnails. ImageMagick and ExifTool are candidates for additional formats or metadata requirements. Animated or multipage images remain outside the photo editor. Browser collection belongs in an isolated profile and remains separate from local parsing.
+
+## Selected-page OCR comparison
+
+Use `./scripts/resaleflow-tools document extract invoice.pdf --pages 8 --ocr --compare-ocr-page 2 --compare-ocr-page 5` to extract native text, OCR scanned-only pages and compare explicit mixed pages. The comparison retains OCR text, word boxes and confidence in raster coordinates alongside native words and ruled-table cell boxes in PDF points. The distinct-token counts help locate disagreements. They do not establish characters, line quantities or values. Verify those against the source and retain the correction separately. The comparison accepts up to four selected pages per run and never silently replaces native text or supplier template fields. The synthetic check includes a raster-only SKU on a page with a native header. [Optional toolbox image and Compose profile](RESALEFLOW-OPERATIONS-MATURITY.md#optional-services)
+
+## Private supplier profiles
+
+Use a versioned JSON profile in the ignored operations workspace for an invoice with a predictable native-text layout. The profile selects a literal issuer alias and item boundaries. Header fields use the exact label followed by a colon and a space. Within the item boundaries, separate supplier ID, MPN, quantity, unit cost and extended cost with the configured punctuation and surrounding spaces. This adapter accepts two-decimal amounts and does not guess unknown charges or interpret credits, wrapped columns or arbitrary OCR text.
+
+```json
+{
+  "schemaVersion": 1,
+  "template": "fixture-supply-v1",
+  "issuer": "Fixture Supply",
+  "aliases": ["Fixture Supply", "Fixture Supply Ltd."],
+  "itemStart": "BEGIN ITEMS",
+  "itemEnd": "END ITEMS",
+  "delimiter": "|",
+  "labels": {
+    "invoice_number": "Invoice",
+    "currency": "Currency",
+    "subtotal": "Subtotal",
+    "discount": "Discount",
+    "freight": "Freight",
+    "tax": "Tax",
+    "amount": "Total"
+  }
+}
+```
+
+Run `./scripts/resaleflow-tools document extract invoice.pdf --invoice-profile profile.json`. The receipt includes the exact profile digest, template identifier, source lines, line-extension checks and grand-total reconciliation. Verify the issuer, fields and every expected line against the source. Test a known invoice with a deliberate mismatch or missing value before adopting a profile and increase the template version when you change its layout. Profiles cannot include executable code, raw regexes, or implicit default currency. Keep before-and-after examples and any genuine supplier identifiers private. Convert verified candidates into the separate invoice review contract for exact provisional allocations.

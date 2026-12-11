@@ -41,8 +41,38 @@ export const studioRenderRequest = z.discriminatedUnion("action", [
 		.strict(),
 	studioSaveRequest,
 ]);
+export const studioBulkLimit = 8;
+const bulk = z.object({
+	organizationId: organizationIdSchema,
+	batchId: z.uuid(),
+	bulkId: z.uuid(),
+});
+export const studioBulkSaveEntry = studioSaveRequest
+	.omit({ action: true, organizationId: true })
+	.extend({ jobId: z.uuid() });
+export const studioBulkRequest = z.discriminatedUnion("action", [
+	bulk
+		.extend({
+			action: z.literal("queueBulkSave"),
+			entries: z
+				.array(studioBulkSaveEntry)
+				.min(1)
+				.max(studioBulkLimit)
+				.refine(
+					(entries) =>
+						new Set(entries.map(({ assetId }) => assetId)).size ===
+							entries.length &&
+						new Set(entries.map(({ jobId }) => jobId)).size === entries.length,
+					"Select each original once and use separate job IDs.",
+				),
+		})
+		.strict(),
+	bulk.extend({ action: z.literal("bulkSaveStatus") }).strict(),
+	bulk.extend({ action: z.literal("retryBulkSave") }).strict(),
+]);
 export const studioRequest = z.union([
 	studioRenderRequest,
+	studioBulkRequest,
 	common.extend({ action: z.literal("saveOptions") }).strict(),
 	common.extend({ action: z.literal("saveStatus"), jobId: z.uuid() }).strict(),
 	studioSaveRequest
@@ -60,6 +90,21 @@ export const studioSaveStatus = z.object({
 		"failed",
 	]),
 });
+export const studioBulkStatus = z.object({
+	bulkId: z.uuid(),
+	entries: z
+		.array(
+			studioSaveStatus.extend({
+				assetId: z.uuid(),
+				derivative: z
+					.object({ assetId: z.uuid(), sha256: imageDigest })
+					.optional(),
+			}),
+		)
+		.min(1)
+		.max(studioBulkLimit),
+});
+export type StudioBulkStatus = z.infer<typeof studioBulkStatus>;
 export type StudioSaveStatus = z.infer<typeof studioSaveStatus>;
 export type StudioRenderRequest = z.infer<typeof studioRenderRequest>;
 export type StudioRequest = z.infer<typeof studioRequest>;

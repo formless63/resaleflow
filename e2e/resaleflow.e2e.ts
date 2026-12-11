@@ -233,6 +233,34 @@ test("mixed intake, two-session handoff, exact human approval and portable ZIP",
 			).status(),
 		).toBe(404);
 
+		await page.getByLabel("Select bench-meter.png").check();
+		await page.getByLabel("Move selected files to group").fill("Meter intake group");
+		await page.getByRole("button", { name: "Apply group to 1 file" }).click();
+		await expect(page.getByText("Meter intake group", { exact: true })).toBeVisible();
+		await expect(page.getByText("Uploaded in Example bench meter", { exact: true })).toBeVisible();
+		const moved = await okay("read", { action: "inbox.inspect", id: batchId });
+		expect(moved.groupingRevision).toBe(1);
+		expect(moved.assets).toEqual(expect.arrayContaining([
+			expect.objectContaining({ id: photo.id, group: "Meter intake group", uploadGroup: photo.group, sha256: photo.sha256 }),
+			expect.objectContaining({ id: document.id, group: document.group }),
+		]));
+		const regroup = { action: "inbox.regroup", batchId, expectedRevision: 1,
+			assetIds: [photo.id], group: "", id: randomUUID() };
+		const competing = { ...regroup, id: randomUUID(), group: "Competing group" };
+		const attempts = await Promise.all([runApi("write", regroup), runApi("write", competing)]);
+		expect(attempts.map((response) => response.status()).sort()).toEqual([200, 409]);
+		const winner = attempts[0].ok() ? regroup : competing;
+		expect(await okay("write", winner)).toMatchObject({ id: winner.id, revision: 2 });
+		const otherBatchId = randomUUID();
+		await okay("write", { action: "inbox.create", id: otherBatchId, batch: { title: "Cross-batch fixture" } });
+		expect((await runApi("write", { ...regroup, id: randomUUID(), batchId: otherBatchId, expectedRevision: 0 })).status()).toBe(404);
+		expect((await runApi("write", { ...regroup, id: randomUUID(), organizationId: "other-organization", expectedRevision: 2 })).status()).toBe(404);
+		const finalGrouping = await okay("read", { action: "inbox.inspect", id: batchId });
+		expect(finalGrouping.groupingRevision).toBe(2);
+		expect(finalGrouping.assets).toEqual(expect.arrayContaining([expect.objectContaining({
+			id: photo.id, group: winner.group, uploadGroup: photo.group, sha256: photo.sha256,
+		})]));
+
 		const normalizedInvoice = JSON.parse(
 			(
 				await readFile("fixtures/resaleflow/distributor-invoice.json", "utf8")
@@ -264,6 +292,28 @@ test("mixed intake, two-session handoff, exact human approval and portable ZIP",
 				})
 			).status(),
 		).toBe(409);
+		await page.getByLabel("Acquisition document").selectOption({ label: "invoice-proof.pdf" });
+		await page.getByRole("button", { name: "Compare PDF and extraction" }).click();
+		const sourceReview = page.getByRole("region", { name: "Document source review" });
+		await expect(sourceReview.locator("canvas").first()).toBeVisible();
+		const localReport = JSON.parse(
+			await readFile("fixtures/resaleflow/synthetic-toolbox-invoice.extraction.json", "utf8"),
+		);
+		expect(localReport.source.sha256).toBe(createHash("sha256").update(pdf).digest("hex"));
+		localReport.source.sha256 = "0".repeat(64);
+		const attachReport = () => sourceReview.getByLabel("Toolbox extraction report").setInputFiles({
+			name: "report.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(localReport)),
+		});
+		await attachReport();
+		await expect(sourceReview.getByRole("alert")).toContainText("SHA-256 does not match");
+		localReport.source.sha256 = createHash("sha256").update(pdf).digest("hex");
+		await attachReport();
+		await expect(sourceReview.getByRole("heading", { name: "Native PDF text" })).toBeVisible();
+		await expect(sourceReview.getByRole("heading", { name: "OCR comparison" })).toBeVisible();
+		await expect(sourceReview.getByText("FIXTURE-2026-12", { exact: false })).toHaveCount(2);
+		if (process.env.RESALEFLOW_FIXTURE_SCREENSHOTS || process.env.RESALEFLOW_DOCUMENT_SCREENSHOT)
+			await sourceReview.screenshot({ path: "docs/screenshots/document-source-review.png" });
+		await sourceReview.getByRole("button", { name: "Close source comparison" }).click();
 		await page.getByLabel("Acquisition document").selectOption(document.id);
 		await page.getByLabel("Retained invoice review").selectOption(reviewId);
 		await expect(

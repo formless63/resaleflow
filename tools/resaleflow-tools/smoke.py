@@ -8,12 +8,14 @@ from pathlib import Path
 
 from common import InvalidInput, receipt
 from documents import (
+    SYNTHETIC_PROFILE,
     extract_csv,
     extract_eml,
+    extract_invoice_candidate,
     extract_pdf,
     extract_xlsx,
     ocr_image,
-    synthetic_invoice,
+    validate_invoice_profile,
 )
 from image_recipe import recipe_from
 from image_smoke import run as run_image_smoke
@@ -79,7 +81,8 @@ def check_invoice():
     )
     table = extract_pdf(ruled, 5, False, "eng")["pages"][0]["tables"][0]
     assert [row["values"] for row in table["rows"]] == [["Part"], ["Price"]], table
-    invoice = synthetic_invoice(document["pages"])
+    assert table["rows"][0]["cellBboxes"] == [(30, 24, 175, 53)]
+    invoice = extract_invoice_candidate(document["pages"])
     assert invoice["status"] == "candidate", invoice
     assert invoice["fields"]["amount"] == "92.40", invoice
     assert invoice["fields"]["currency"] == "USD", invoice
@@ -105,10 +108,39 @@ def check_invoice():
         False,
         "eng",
     )
-    missing = synthetic_invoice(incomplete["pages"])
+    missing = extract_invoice_candidate(incomplete["pages"])
     assert missing["fields"]["tax"] is None
     assert missing["fields"]["currency"] is None
     assert missing["reconciliation"] is None
+    profile = validate_invoice_profile(
+        {
+            **SYNTHETIC_PROFILE,
+            "template": "north-catalog-v2",
+            "issuer": "North Catalog",
+            "aliases": ["North+ Supply", "North Catalog"],
+            "delimiter": ";",
+            "labels": {**SYNTHETIC_PROFILE["labels"], "amount": "Grand total"},
+        }
+    )
+    alternate_lines = [
+        line.replace("ResaleFlow Fixture Supply", "North+ Supply")
+        .replace(" | ", " ; ")
+        .replace("Total:", "Grand total:")
+        for line in INVOICE_LINES
+    ]
+    alternate = extract_pdf(invoice_pdf(alternate_lines), 5, False, "eng")
+    candidate = extract_invoice_candidate(alternate["pages"], profile)
+    assert candidate["template"] == "north-catalog-v2"
+    assert candidate["fields"]["amount"] == "92.40"
+    assert candidate["reconciliation"]["totalMatches"]
+    assert candidate["items"][2]["source"]["text"].startswith("MNT-03 ;")
+    assert extract_invoice_candidate(document["pages"], profile)["status"] == "no_match"
+    alternate_lines.insert(5, "Unmapped wrapped note")
+    with_note = extract_pdf(invoice_pdf(alternate_lines), 5, False, "eng")
+    candidate = extract_invoice_candidate(with_note["pages"], profile)
+    assert candidate["unmatchedItemLines"] == [
+        {"page": 1, "line": 6, "text": "Unmapped wrapped note"}
+    ]
 
 
 def check_tables():
@@ -236,6 +268,23 @@ def check_ocr():
     assert page["page"] == 1 and "12345" in page["text"]
     assert page["coordinateSpace"] == "top-left pixels"
     assert page["reader"]["name"] == "tesseract"
+    grayscale = image.convert("L")
+    mixed = invoice_pdf(
+        ("NATIVE HEADER",),
+        (
+            "q 504 0 0 90 36 490 cm",
+            (
+                f"BI /W {image.width} /H {image.height} /CS /DeviceGray /BPC 8 "
+                f"/F /ASCIIHexDecode ID {grayscale.tobytes().hex()}> EI Q"
+            ),
+        ),
+    )
+    page = extract_pdf(mixed, 1, False, "eng", [1])["pages"][0]
+    assert page["text"].strip() == "NATIVE HEADER"
+    comparison = page["ocrComparison"]
+    assert comparison["status"] == "available"
+    assert "12345" in comparison["candidate"]["text"], comparison["candidate"]["text"]
+    assert comparison["ocrOnlyDistinctTokens"] >= 1
 
 
 def run():

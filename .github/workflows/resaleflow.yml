@@ -14,6 +14,18 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  manual:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the locked operator manual
+        run: |
+          python3 -m venv "$RUNNER_TEMP/manual-uv"
+          "$RUNNER_TEMP/manual-uv/bin/pip" install 'uv==0.13.0'
+          "$RUNNER_TEMP/manual-uv/bin/uv" run --project manual/build --locked mkdocs build --strict
   browser:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
@@ -62,6 +74,19 @@ jobs:
         run: |
           docker compose config --quiet
           docker compose build app
+      - name: Verify containerized OCR toolbox without network access
+        run: |
+          docker build -f Dockerfile.toolbox --target toolbox-ocr -t resaleflow-toolbox:ci .
+          docker run --rm --network none --read-only --cap-drop ALL \
+            --security-opt no-new-privileges --memory 2g --cpus 2 --pids-limit 128 \
+            --tmpfs /tmp:size=128m,mode=1777 resaleflow-toolbox:ci smoke | tee "$RUNNER_TEMP/resaleflow-toolbox.json"
+          jq -e '.skipped == [] and (.passed | length) >= 16' "$RUNNER_TEMP/resaleflow-toolbox.json"
+      - name: Verify JavaScript capture in network-disabled Chromium
+        env:
+          RESALEFLOW_BROWSER_FIXTURE: "1"
+        run: |
+          docker build -f Dockerfile.browser -t resaleflow-browser:local .
+          bun run test src/features/resaleflow/browser-capture.test.ts
       - name: Start fixture dependencies
         run: docker compose up -d --wait postgres rustfs mailpit
       - name: Create and check private fixture bucket
@@ -103,6 +128,7 @@ jobs:
           "$RUNNER_TEMP/resaleflow-uv/bin/pip" install 'uv==0.13.0'
           "$RUNNER_TEMP/resaleflow-uv/bin/uv" sync --locked --python 3.12 --project tools/resaleflow-tools
           ./scripts/resaleflow-tools smoke
+          bun run test src/features/resaleflow/online-research.test.ts src/features/resaleflow/comparable-import.test.ts
           export RESALEFLOW_IMAGE_TOOLBOX="$PWD/scripts/resaleflow-tools"
           docker compose stop worker
           bun scripts/jobs-worker.ts >"$RUNNER_TEMP/studio-worker.log" 2>&1 &

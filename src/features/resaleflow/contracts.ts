@@ -222,6 +222,22 @@ export const writeSchema = z.discriminatedUnion("action", [
 		batch: batchInput,
 	}),
 	z.strictObject({
+		action: z.literal("inbox.regroup"),
+		organizationId,
+		id,
+		batchId: id,
+		expectedRevision: z.int().min(0).max(2147483646),
+		assetIds: z
+			.array(id)
+			.min(1)
+			.max(64)
+			.refine(
+				(ids) => new Set(ids).size === ids.length,
+				"Select each file once.",
+			),
+		group: optionalText(120),
+	}),
+	z.strictObject({
 		action: z.literal("items.create"),
 		organizationId,
 		id,
