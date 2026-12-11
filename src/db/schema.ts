@@ -187,6 +187,7 @@ export {
 export {
 	intakeAssets,
 	intakeBatches,
+	intakeGroupingRevisions,
 	intakeObjects,
 	itemVersions,
 	proposalReviews,

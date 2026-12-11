@@ -43,6 +43,27 @@ export const intakeBatches = pgTable(
 	(t) => [index("rf_batch_scope_idx").on(t.organizationId, t.id)],
 );
 
+export const intakeGroupingRevisions = pgTable(
+	"rf_intake_grouping_revision",
+	{
+		id: uuid().primaryKey(),
+		batchId: uuid("batch_id")
+			.notNull()
+			.references(() => intakeBatches.id),
+		revision: integer().notNull(),
+		assetIds: jsonb("asset_ids").$type<string[]>().notNull(),
+		group: text("group_label").notNull(),
+		createdAt: created(),
+		createdBy: text().notNull(),
+	},
+	(t) => [
+		uniqueIndex("rf_intake_grouping_batch_revision_idx").on(
+			t.batchId,
+			t.revision,
+		),
+	],
+);
+
 export const intakeObjects = pgTable(
 	"rf_intake_object",
 	{

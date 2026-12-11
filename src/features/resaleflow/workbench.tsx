@@ -855,10 +855,15 @@ function BatchDetail({
 	const [messages, setMessages] = useState<string[]>([]);
 	const [notice, setNotice] = useState("");
 	const [documentId, setDocumentId] = useState("");
-	const { batch, assets } = data;
+	const { batch, groupingRevision } = data;
+	const assets = [...data.assets].sort((a, b) =>
+		a.group.localeCompare(b.group),
+	);
 	const documentAsset = assets.find((asset) => asset.id === documentId);
 	const [studioId, setStudioId] = useState<string>();
 	const [selectedAssets, setSelectedAssets] = useState<string[]>([]);
+	const [regroupLabel, setRegroupLabel] = useState("");
+	const regroupRequest = useRef<{ key: string; id: string }>(undefined);
 	const [itemForm, setItemForm] = useState<{
 		files: string[];
 		title: string;
@@ -940,10 +945,58 @@ function BatchDetail({
 							</button>
 						)}
 					</div>
+					{canEdit && selectedAssets.length > 0 && (
+						<form
+							className="mb-4 flex flex-wrap items-end gap-2 rounded-md border p-3"
+							onSubmit={async (event) => {
+								event.preventDefault();
+								const assetIds = [...selectedAssets].sort();
+								const group = regroupLabel.trim();
+								const key = JSON.stringify([groupingRevision, group, assetIds]);
+								if (regroupRequest.current?.key !== key)
+									regroupRequest.current = { key, id: browserId() };
+								const id = regroupRequest.current.id;
+								if (
+									await save(() => ({
+										action: "inbox.regroup",
+										organizationId: org,
+										id,
+										batchId: batch.id,
+										expectedRevision: groupingRevision,
+										assetIds,
+										group,
+									}))
+								) {
+									setSelectedAssets([]);
+									setRegroupLabel("");
+									regroupRequest.current = undefined;
+								}
+							}}
+						>
+							<Field label="Move selected files to group">
+								<input
+									className={fields}
+									maxLength={120}
+									placeholder="Leave blank to ungroup"
+									value={regroupLabel}
+									onChange={(event) => setRegroupLabel(event.target.value)}
+								/>
+							</Field>
+							<button type="submit" className={secondary} disabled={writeBusy}>
+								Apply group to {selectedAssets.length}{" "}
+								{selectedAssets.length === 1 ? "file" : "files"}
+							</button>
+						</form>
+					)}
 					<div className="grid grid-cols-[repeat(auto-fill,minmax(125px,1fr))] gap-3">
 						{assets.map((asset) => (
 							<div key={asset.id} className="min-w-0">
 								<AssetTile org={org} asset={asset} />
+								{asset.group !== asset.uploadGroup && (
+									<p className="break-words text-xs text-muted-foreground">
+										Uploaded in {asset.uploadGroup || "no group"}
+									</p>
+								)}
 								{asset.mediaType.startsWith("image/") && (
 									<button
 										type="button"
