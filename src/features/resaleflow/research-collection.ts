@@ -202,12 +202,16 @@ export async function collectPublicSource(
 		url: string;
 		types: readonly string[];
 		maxBytes: number;
+		signal?: AbortSignal;
 	},
 	transport: Transport = readSource,
 ) {
 	const url = publicResearchUrl(input.url);
 	const robotsUrl = new URL("/robots.txt", url);
-	const signal = AbortSignal.timeout(16_000);
+	const deadline = AbortSignal.timeout(16_000);
+	const signal = input.signal
+		? AbortSignal.any([input.signal, deadline])
+		: deadline;
 	let policy: "allowed" | "absent";
 	try {
 		const robots = await transport(robotsUrl, ["text/plain"], 512_000, signal);

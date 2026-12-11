@@ -35,6 +35,7 @@ import { createAskingResearch } from "../src/features/resaleflow/research-ebay.s
 import { ResearchSourceError, searxngProvider, webSearchInput } from "../src/features/resaleflow/online-research";
 import { collectProduct, collectStockImage, productCollectInput, stockCollectInput } from "../src/features/resaleflow/research-collection";
 import { importSoldRows, soldImportInput, soldRowInput } from "../src/features/resaleflow/comparable-import";
+import { browserCaptureInput, captureBrowserPage } from "../src/features/resaleflow/browser-capture";
 
 const [, , command = "help", ...args] = process.argv;
 const maxJson = 1_048_576;
@@ -68,6 +69,7 @@ const help = {
 		"web-search": "web-search <query.json> (uses the configured SearXNG service)",
 		"product-collect": "product-collect <source.json> <new-output-file> (public HTTPS, robots checked)",
 		"stock-collect": "stock-collect <permission.json> <new-image-file> (authorized retrieval and local image validation)",
+		"browser-capture": "browser-capture <capture.json> <new-directory> (operator-selected public resources, offline Chromium)",
 		"comps-summarize": "comps-summarize <comparables.json>",
 		"sold-import": "sold-import <mapped-observations.json> <retained-evidence-file> (verified local source)",
 		"ebay-ask": "ebay-ask <research-packet-or-export.json> <query> [task-id]",
@@ -346,6 +348,7 @@ async function run(): Promise<unknown> {
 					{ action: "web-search", permission: "configured search provider", sideEffect: "transmits search terms to the provider", input: z.toJSONSchema(webSearchInput, { io: "input" }) },
 					{ action: "product-collect", permission: "operator-authorized collection", sideEffect: "retrieves source bytes and creates an exclusive local file", input: z.toJSONSchema(productCollectInput, { io: "input" }) },
 					{ action: "stock-collect", permission: "explicit authorization to retrieve media", sideEffect: "retrieves and validates bytes, creating an exclusive local file", input: z.toJSONSchema(stockCollectInput, { io: "input" }) },
+					{ action: "browser-capture", permission: "operator-authorized source collection and local Docker", sideEffect: "retrieves explicit sources, renders in a disposable offline container and writes private evidence", input: z.toJSONSchema(browserCaptureInput, { io: "input" }) },
 					{ action: "sold-import", permission: "authorized retained completed-sale evidence", sideEffect: "reads two local files and returns comparable candidates", input: z.toJSONSchema(soldImportInput, { io: "input" }), rowInput: z.toJSONSchema(soldRowInput, { io: "input" }) },
 				],
 				localTools: "bun run resaleflow image-tools list",
@@ -458,6 +461,8 @@ async function run(): Promise<unknown> {
 			await outputFile(path, bytes);
 			return { artifact: path, ...result };
 		}
+		case "browser-capture":
+			return captureBrowserPage(browserCaptureInput.parse(await readJson(args[0])), required(args[1], "new capture directory"));
 		case "comps-summarize": {
 			const comparables = z
 				.array(comparableSchema)
