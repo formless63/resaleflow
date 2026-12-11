@@ -52,7 +52,7 @@ test("stock media registration, human rights review and machine discovery", asyn
 	const query = new URLSearchParams({ organizationId, batchId, name: "manufacturer.png" });
 	const uploaded = await request.post(`${api}/assets?${query}`, { headers: authentication, data: await readFile("fixtures/resaleflow/bench-meter.png") });
 	expect(uploaded.ok()).toBe(true);
-	const assetId = (await uploaded.json()).data.data.id as string;
+	const { id: assetId, sha256 } = (await uploaded.json()).data.data as { id: string; sha256: string };
 
 	await page.addInitScript(() => {
 		// Plain LAN HTTP leaves getRandomValues available but omits randomUUID.
@@ -68,6 +68,9 @@ test("stock media registration, human rights review and machine discovery", asyn
 	await page.getByRole("button", { name: "Record candidate" }).click();
 	const record = page.getByRole("region", { name: "Stock-media rights record" });
 	await expect(record.getByText("Unverified · Revision 1", { exact: true })).toBeVisible();
+	await expect(record.getByRole("img", { name: "Registered stock original" })).toBeVisible();
+	await expect(record.getByText(sha256, { exact: true })).toBeVisible();
+	expect(await record.getByRole("link", { name: /Open original image/ }).getAttribute("href")).toContain(assetId);
 	const image = page.getByRole("img", { name: "manufacturer.png" });
 	await expect.poll(() => image.evaluate((element: HTMLImageElement) => element.naturalWidth)).toBeGreaterThan(0);
 	await page.getByRole("combobox", { name: "Rights status", exact: true }).selectOption("licensed");

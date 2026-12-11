@@ -5,6 +5,27 @@ import { useEffect, useRef } from "react";
 
 configurePdf({ createWorker: () => new PdfWorker() });
 
+export function PdfPane({
+	source,
+	name,
+	sizeBytes,
+}: {
+	source: string;
+	name: string;
+	sizeBytes: number;
+}) {
+	return (
+		<PdfViewer
+			mode="canvas"
+			source={source}
+			name={name}
+			contentType="application/pdf"
+			sizeBytes={sizeBytes}
+			style={{ height: "min(70dvh, 46rem)" }}
+		/>
+	);
+}
+
 export default function PdfPreview({
 	source,
 	name,
@@ -37,14 +58,7 @@ export default function PdfPreview({
 					Close preview
 				</button>
 			</div>
-			<PdfViewer
-				mode="canvas"
-				source={source}
-				name={name}
-				contentType="application/pdf"
-				sizeBytes={sizeBytes}
-				style={{ height: "min(70dvh, 46rem)" }}
-			/>
+			<PdfPane source={source} name={name} sizeBytes={sizeBytes} />
 		</dialog>
 	);
 }

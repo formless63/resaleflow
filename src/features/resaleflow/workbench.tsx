@@ -33,6 +33,7 @@ import {
 	type WriteCommand,
 } from "./contracts";
 import { DeliveryPanel } from "./delivery-panel";
+import { DocumentSourceReview } from "./document-source-review";
 import { EvidencePanel } from "./evidence-panel";
 import { PricingPanel } from "./pricing-panel";
 import {
@@ -855,6 +856,7 @@ function BatchDetail({
 	const [notice, setNotice] = useState("");
 	const [documentId, setDocumentId] = useState("");
 	const { batch, assets } = data;
+	const documentAsset = assets.find((asset) => asset.id === documentId);
 	const [studioId, setStudioId] = useState<string>();
 	const [selectedAssets, setSelectedAssets] = useState<string[]>([]);
 	const [itemForm, setItemForm] = useState<{
@@ -1045,6 +1047,15 @@ function BatchDetail({
 								))}
 						</select>
 					</Field>
+					{documentAsset?.mediaType === "application/pdf" && (
+						<DocumentSourceReview
+							key={documentAsset.id}
+							source={assetUrl(org, documentAsset.id)}
+							name={documentAsset.name}
+							bytes={documentAsset.bytes}
+							sha256={documentAsset.sha256}
+						/>
+					)}
 					{documentId && (
 						<EvidencePanel
 							key={documentId}

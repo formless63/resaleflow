@@ -366,6 +366,7 @@ function MediaRecord({
 	const [status, setStatus] = useState("");
 	const [pending, setPending] = useState(false);
 	const { record, versions } = detail;
+	const original = assetUrl(organizationId, record.assetId);
 	return (
 		<section
 			className="min-w-0 space-y-4 rounded-xl border bg-card p-4"
@@ -379,11 +380,30 @@ function MediaRecord({
 					{captions[record.rights.status]} · Revision {record.revision}
 				</p>
 			</div>
+			<a
+				href={original}
+				target="_blank"
+				rel="noreferrer"
+				className="grid justify-items-center gap-2 rounded-md border bg-muted p-2 text-sm text-primary underline"
+			>
+				<AssetImage
+					src={original}
+					alt="Registered stock original"
+					className="max-h-80 max-w-full object-contain"
+				/>
+				Open original image
+			</a>
 			<dl className="space-y-2 break-words text-sm">
 				<div>
 					<dt className="font-medium">Image asset ID</dt>
 					<dd>
 						<code>{record.assetId}</code>
+					</dd>
+				</div>
+				<div>
+					<dt className="font-medium">Original SHA-256</dt>
+					<dd>
+						<code>{record.sourceHash}</code>
 					</dd>
 				</div>
 				<div>

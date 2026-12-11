@@ -264,6 +264,32 @@ test("mixed intake, two-session handoff, exact human approval and portable ZIP",
 				})
 			).status(),
 		).toBe(409);
+		await page.getByLabel("Acquisition document").selectOption({ label: "invoice-proof.pdf" });
+		await page.getByRole("button", { name: "Compare PDF and extraction" }).click();
+		const sourceReview = page.getByRole("region", { name: "Document source review" });
+		await expect(sourceReview.locator("canvas").first()).toBeVisible();
+		const localReport = {
+			kind: "pdf",
+			source: { sha256: "0".repeat(64) },
+			pages: [{
+				page: 1, text: "Fixture native text", reader: { name: "pdfplumber" },
+				ocrComparison: { status: "available", candidate: {
+					text: "Fixture OCR text", reader: { name: "tesseract" },
+				}},
+			}],
+		};
+		const attachReport = () => sourceReview.getByLabel("Toolbox extraction report").setInputFiles({
+			name: "report.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(localReport)),
+		});
+		await attachReport();
+		await expect(sourceReview.getByRole("alert")).toContainText("SHA-256 does not match");
+		localReport.source.sha256 = createHash("sha256").update(pdf).digest("hex");
+		await attachReport();
+		await expect(sourceReview.getByText("Fixture native text")).toBeVisible();
+		await expect(sourceReview.getByText("Fixture OCR text")).toBeVisible();
+		if (process.env.RESALEFLOW_FIXTURE_SCREENSHOTS)
+			await sourceReview.screenshot({ path: "docs/screenshots/document-source-review.png" });
+		await sourceReview.getByRole("button", { name: "Close source comparison" }).click();
 		await page.getByLabel("Acquisition document").selectOption(document.id);
 		await page.getByLabel("Retained invoice review").selectOption(reviewId);
 		await expect(
