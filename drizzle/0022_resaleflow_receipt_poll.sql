@@ -1,0 +1,1 @@
+ALTER TABLE "rf_listing_delivery" ADD COLUMN "receipt_poll" jsonb;

@@ -1,17 +1,18 @@
 import "@tanstack/react-start/server-only";
 import { createHash, randomUUID } from "node:crypto";
-import { and, eq, sql } from "drizzle-orm";
+import { and, desc, eq, lt, lte, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getAsset } from "./assets.server";
 import { type ListingPackage, listingPackageSchema } from "./contracts";
 import type { deliveryInput, deliverySendInput } from "./delivery-commands";
-import { listingDeliveries } from "./delivery-schema";
+import { listingDeliveries, type ReceiptPollState } from "./delivery-schema";
 import {
 	deliverLoxepPackage,
 	type LoxepConnection,
 	type LoxepDeliveryResult,
 	loxepIdempotencyKey,
 	loxepReceiverUrl,
+	pollLoxepReceipt,
 } from "./loxep.server";
 import { createListingZip } from "./packages";
 import { proposalReviews, proposals } from "./schema";
@@ -69,13 +70,53 @@ async function approved(
 }
 
 function deliveryView(row: typeof listingDeliveries.$inferSelect) {
-	const { attemptId: _attemptId, leaseUntil: _leaseUntil, ...safe } = row;
-	return safe;
+	const {
+		attemptId: _attemptId,
+		leaseUntil: _leaseUntil,
+		receiptPoll,
+		...safe
+	} = row;
+	const { version: _version, ...poll } = receiptPoll ?? { version: 0 };
+	return { ...safe, receiptPoll: receiptPoll ? poll : null };
 }
-export function previewDelivery(actor: Actor, input: DeliveryInput) {
+function receiptScope(input: DeliveryInput, connection: LoxepConnection) {
+	return and(
+		eq(listingDeliveries.organizationId, input.organizationId),
+		eq(listingDeliveries.proposalId, input.proposalId),
+		eq(listingDeliveries.connectionId, connection.connectionId),
+		eq(listingDeliveries.destination, connection.origin),
+		eq(listingDeliveries.status, "accepted"),
+	);
+}
+
+async function latestReceipt(
+	tx: Transaction,
+	input: DeliveryInput,
+	connection: LoxepConnection,
+	includeCurrent: boolean,
+) {
+	const compare = includeCurrent ? lte : lt;
+	const [row] = await tx
+		.select()
+		.from(listingDeliveries)
+		.where(
+			and(
+				receiptScope(input, connection),
+				compare(listingDeliveries.revision, input.revision),
+			),
+		)
+		.orderBy(desc(listingDeliveries.revision))
+		.limit(1);
+	return row;
+}
+
+export function previewDelivery(
+	actor: Actor,
+	input: DeliveryInput,
+	connection = configured(input.organizationId),
+) {
 	return scoped(actor, input.organizationId, false, async (tx, role) => {
 		const snapshot = await approved(tx, input);
-		const connection = configured(input.organizationId);
 		const rows = await tx
 			.select()
 			.from(listingDeliveries)
@@ -87,8 +128,18 @@ export function previewDelivery(actor: Actor, input: DeliveryInput) {
 				),
 			)
 			.limit(25);
+		const previous =
+			connection && (await latestReceipt(tx, input, connection, false));
 		return {
 			destination: connection?.origin ?? null,
+			currentDeliveryId: connection
+				? loxepIdempotencyKey(
+						connection.connectionId,
+						input.proposalId,
+						input.revision,
+					)
+				: null,
+			previousDelivery: previous ? deliveryView(previous) : null,
 			canSend: Boolean(connection && role !== "member" && !actor.keyId),
 			files: snapshot.assets.length,
 			bytes: snapshot.assets.reduce((total, file) => total + file.bytes, 0),
@@ -273,5 +324,99 @@ export async function sendApprovedPackage(
 			input.revision,
 		);
 		return deliveryView(row);
+	});
+}
+
+type PollDependencies = {
+	connection?: LoxepConnection;
+	poll?: typeof pollLoxepReceipt;
+};
+
+export async function refreshDeliveryReceipt(
+	actor: Actor,
+	input: DeliveryInput,
+	dependencies: PollDependencies = {},
+) {
+	if (actor.keyId)
+		throw new WorkbenchError(
+			"forbidden",
+			"Receipt refresh requires a human session.",
+		);
+	const connection =
+		dependencies.connection ?? configured(input.organizationId);
+	if (!connection)
+		throw new WorkbenchError(
+			"validation_error",
+			"Loxep is not configured for this organization.",
+		);
+
+	const target = await scoped(actor, input.organizationId, true, async (tx) => {
+		await approved(tx, input);
+		const row = await latestReceipt(tx, input, connection, true);
+		if (
+			row?.outcome?.outcome !== "accepted" ||
+			row.outcome.receipt.idempotencyKey !== row.id ||
+			row.outcome.receipt.proposalId !== row.proposalId ||
+			row.outcome.receipt.revision !== row.revision ||
+			row.outcome.receipt.sha256 !== row.packageHash
+		)
+			notFound();
+		if (
+			row.receiptPoll?.retryAfter &&
+			Date.parse(row.receiptPoll.retryAfter) > Date.now()
+		)
+			conflict("Loxep requested a delay before checking this receipt again.");
+		return { row, receipt: row.outcome.receipt };
+	});
+	const result = await (dependencies.poll ?? pollLoxepReceipt)(
+		connection,
+		target.receipt,
+	);
+	return scoped(actor, input.organizationId, true, async (tx) => {
+		const predicate = and(
+			receiptScope(input, connection),
+			eq(listingDeliveries.id, target.row.id),
+		);
+		const [current] = await tx
+			.select()
+			.from(listingDeliveries)
+			.where(predicate)
+			.for("update");
+		if (!current) notFound();
+		const previous = current.receiptPoll;
+		if (previous?.version !== target.row.receiptPoll?.version)
+			return deliveryView(current);
+
+		const known = previous?.receipt ?? target.receipt;
+		const state: ReceiptPollState = {
+			...previous,
+			version: (previous?.version ?? 0) + 1,
+		};
+		delete state.retryAfter;
+		if (result.outcome === "failed") {
+			state.error = result.code;
+			if (result.retryAfterMs !== undefined)
+				state.retryAfter = new Date(
+					Date.now() + result.retryAfterMs,
+				).toISOString();
+		} else if (
+			(known.remoteDraftId &&
+				known.remoteDraftId !== result.receipt.remoteDraftId) ||
+			(known.status !== "received" && result.receipt.status === "received") ||
+			(["draft_imported", "rejected"].includes(known.status) &&
+				known.status !== result.receipt.status)
+		) {
+			state.error = "invalid_receipt";
+		} else {
+			state.receipt = result.receipt;
+			state.checkedAt = new Date().toISOString();
+			delete state.error;
+		}
+		const [updated] = await tx
+			.update(listingDeliveries)
+			.set({ receiptPoll: state })
+			.where(predicate)
+			.returning();
+		return deliveryView(updated);
 	});
 }

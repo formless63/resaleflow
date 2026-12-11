@@ -155,6 +155,13 @@
       "when": 1796826043370,
       "tag": "0021_resaleflow_stock_media",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1796956795419,
+      "tag": "0022_resaleflow_receipt_poll",
+      "breakpoints": true
     }
   ]
 }

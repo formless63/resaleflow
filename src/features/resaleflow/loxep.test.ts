@@ -2,7 +2,11 @@ import { createHash } from "node:crypto";
 import { createServer, request } from "node:http";
 import { Readable } from "node:stream";
 import { describe, expect, it } from "vitest";
-import { createLoxepDelivery, loxepIdempotencyKey } from "./loxep.server";
+import {
+	createLoxepDelivery,
+	createLoxepReceiptPoll,
+	loxepIdempotencyKey,
+} from "./loxep.server";
 import { createListingZip, validateListingZip } from "./packages";
 
 const connection = {
@@ -365,6 +369,103 @@ describe("Loxep listing-package transport", () => {
 			outcome: "failed",
 			code: "aborted",
 			retryable: false,
+		});
+	});
+});
+
+describe("Loxep receipt refresh transport", () => {
+	const accepted = {
+		receiptId: "537d057d-875c-4a1c-9101-739ffa042617",
+		status: "received" as const,
+		idempotencyKey: loxepIdempotencyKey(connection.connectionId, proposalId, 3),
+		proposalId,
+		revision: 3,
+		sha256: "a".repeat(64),
+	};
+	const imported = {
+		...accepted,
+		status: "draft_imported",
+		remoteDraftId: "fixture-draft",
+		remoteRevision: "2",
+	};
+
+	it("makes a bodyless bearer-authenticated GET using the configured destination", async () => {
+		const poll = createLoxepReceiptPoll(async (url, request) => {
+			expect(url.href).toBe(
+				`${connection.origin}/api/v1/resaleflow/${connection.connectionId}/receipts/${accepted.receiptId}`,
+			);
+			expect(request.method).toBe("GET");
+			expect(
+				request.headers.authorization === `Bearer ${connection.token}`,
+			).toBe(true);
+			expect(request.headers["content-length"]).toBeUndefined();
+			expect(request.bytes.length).toBe(0);
+			return Response.json(imported);
+		});
+		expect(await poll(connection, accepted)).toEqual({
+			outcome: "accepted",
+			httpStatus: 200,
+			receipt: imported,
+		});
+	});
+
+	it("rejects mismatched receipt identity and malformed state", async () => {
+		for (const receipt of [
+			{ ...imported, receiptId: "ce06aa6e-ce95-4e9b-838f-5f169477b889" },
+			{ ...imported, proposalId: "ce06aa6e-ce95-4e9b-838f-5f169477b889" },
+			{ ...imported, idempotencyKey: "c".repeat(64) },
+			{ ...imported, sha256: "d".repeat(64) },
+			{ ...imported, revision: 4 },
+			{ ...imported, status: "published" },
+			{ ...imported, remoteDraftId: undefined },
+			{ ...accepted, status: "draft_imported" },
+			{ ...imported, unexpected: true },
+		]) {
+			const poll = createLoxepReceiptPoll(async () => Response.json(receipt));
+			expect(await poll(connection, accepted)).toMatchObject({
+				outcome: "failed",
+				code: "invalid_receipt",
+			});
+		}
+	});
+
+	it("refuses unsafe paths, destinations and redirects and retains Retry-After", async () => {
+		let calls = 0;
+		const rejectDestination = createLoxepReceiptPoll(async () => {
+			++calls;
+			return new Response();
+		});
+		expect(
+			await rejectDestination(
+				{ ...connection, origin: "https://127.0.0.1" },
+				accepted,
+			),
+		).toMatchObject({ code: "invalid_configuration" });
+		expect(
+			await rejectDestination(connection, { ...accepted, receiptId: ".." }),
+		).toMatchObject({ code: "invalid_receipt" });
+		expect(calls).toBe(0);
+		const redirect = createLoxepReceiptPoll(
+			async () =>
+				new Response(null, {
+					status: 307,
+					headers: { location: "https://untrusted.example.test" },
+				}),
+		);
+		expect(await redirect(connection, accepted)).toMatchObject({
+			code: "redirect_refused",
+		});
+		const throttled = createLoxepReceiptPoll(
+			async () =>
+				new Response(null, {
+					status: 429,
+					headers: { "retry-after": "60" },
+				}),
+		);
+		expect(await throttled(connection, accepted)).toMatchObject({
+			code: "receiver_unavailable",
+			retryable: true,
+			retryAfterMs: 60_000,
 		});
 	});
 });

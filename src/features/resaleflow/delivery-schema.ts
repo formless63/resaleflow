@@ -8,8 +8,16 @@ import {
 	uuid,
 } from "drizzle-orm/pg-core";
 import { organization } from "#/integrations/organizations/schema";
-import type { LoxepDeliveryResult } from "./loxep.server";
+import type { LoxepDeliveryResult, LoxepReceipt } from "./loxep.server";
 import { proposals } from "./schema";
+
+export interface ReceiptPollState {
+	version: number;
+	receipt?: LoxepReceipt;
+	checkedAt?: string;
+	retryAfter?: string;
+	error?: Extract<LoxepDeliveryResult, { outcome: "failed" }>["code"];
+}
 
 export const listingDeliveries = pgTable(
 	"rf_listing_delivery",
@@ -35,6 +43,7 @@ export const listingDeliveries = pgTable(
 		retryAfter: timestamp("retry_after", { withTimezone: true, precision: 3 }),
 		packageHash: text("package_hash"),
 		outcome: jsonb().$type<LoxepDeliveryResult>(),
+		receiptPoll: jsonb("receipt_poll").$type<ReceiptPollState>(),
 		updatedAt: timestamp("updated_at", { withTimezone: true, precision: 3 })
 			.notNull()
 			.defaultNow(),

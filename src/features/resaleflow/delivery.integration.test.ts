@@ -7,9 +7,13 @@ import { user } from "#/db/schema";
 import { member, organization } from "#/integrations/organizations/schema";
 import { uploadAsset } from "./assets.server";
 import { assetInput, writeSchema } from "./contracts";
-import { previewDelivery, sendApprovedPackage } from "./delivery.server";
+import {
+	previewDelivery,
+	refreshDeliveryReceipt,
+	sendApprovedPackage,
+} from "./delivery.server";
 import { listingDeliveries } from "./delivery-schema";
-import { createLoxepDelivery } from "./loxep.server";
+import { createLoxepDelivery, createLoxepReceiptPoll } from "./loxep.server";
 import { validateListingZip } from "./packages";
 import { workRequests } from "./schema";
 import { readWorkbench, writeWorkbench } from "./workbench.server";
@@ -203,6 +207,7 @@ describe.skipIf(!fixture)("durable listing delivery", () => {
 			origin: "https://receiver.example.test",
 			token: "synthetic-fixture-only-token",
 		};
+		const receiptId = randomUUID();
 		const received: string[] = [];
 		let releaseFirst: () => void = () => {};
 		let reachedReceiver: () => void = () => {};
@@ -232,7 +237,7 @@ describe.skipIf(!fixture)("durable listing delivery", () => {
 			}
 			return Response.json(
 				{
-					receiptId: "fixture-receipt",
+					receiptId,
 					status: "received",
 					idempotencyKey: request.headers["idempotency-key"],
 					proposalId,
@@ -300,5 +305,94 @@ describe.skipIf(!fixture)("durable listing delivery", () => {
 				.from(listingDeliveries)
 				.where(eq(listingDeliveries.proposalId, proposalId)),
 		).toHaveLength(1);
+		if (second?.outcome?.outcome !== "accepted")
+			throw new Error("Missing immutable acceptance");
+		const acceptance = second.outcome;
+		const checked = {
+			...acceptance.receipt,
+			status: "draft_imported",
+			remoteDraftId: "fixture-remote-draft",
+			remoteRevision: "12",
+		};
+		const poll = createLoxepReceiptPoll(async () => Response.json(checked));
+		await expect(
+			refreshDeliveryReceipt({ ...actor, keyId: "fixture-key" }, input, {
+				connection,
+				poll,
+			}),
+		).rejects.toMatchObject({ code: "forbidden" });
+		const observed = await refreshDeliveryReceipt(actor, input, {
+			connection,
+			poll,
+		});
+		expect(observed).toMatchObject({
+			outcome: acceptance,
+			receiptPoll: { receipt: checked },
+		});
+		const bad = createLoxepReceiptPoll(async () =>
+			Response.json({ ...checked, remoteDraftId: "other-draft" }),
+		);
+		const invalid = await refreshDeliveryReceipt(actor, input, {
+			connection,
+			poll: bad,
+		});
+		expect(invalid.receiptPoll).toMatchObject({
+			receipt: checked,
+			error: "invalid_receipt",
+		});
+		const throttled = createLoxepReceiptPoll(
+			async () =>
+				new Response(null, { status: 429, headers: { "Retry-After": "60" } }),
+		);
+		const waiting = await refreshDeliveryReceipt(actor, input, {
+			connection,
+			poll: throttled,
+		});
+		expect(waiting.receiptPoll?.retryAfter).toBeDefined();
+		await expect(
+			refreshDeliveryReceipt(actor, input, { connection, poll }),
+		).rejects.toMatchObject({ code: "conflict" });
+
+		const [persisted] = await db
+			.select()
+			.from(listingDeliveries)
+			.where(eq(listingDeliveries.id, second.id));
+		expect(persisted).toMatchObject({
+			status: "accepted",
+			outcome: acceptance,
+			receiptPoll: { ...waiting.receiptPoll, version: 3 },
+		});
+		await apply({
+			action: "proposals.revise",
+			id: proposalId,
+			expectedRevision: 2,
+			proposal: {
+				...draft,
+				price: "22.00",
+				images: [
+					{ assetId: asset.data.id, kind: "actual", rights: "operator-owned" },
+				],
+			},
+		});
+		await apply({ ...approval, expectedRevision: 3 });
+		const later = await previewDelivery(
+			actor,
+			{ ...input, revision: 3 },
+			connection,
+		);
+		expect(later.previousDelivery).toMatchObject({
+			revision: 2,
+			receiptPoll: { receipt: { remoteRevision: "12" } },
+		});
+		const different = await previewDelivery(
+			actor,
+			{ ...input, revision: 3 },
+			{
+				...connection,
+				connectionId: randomUUID(),
+			},
+		);
+		expect(different.previousDelivery).toBeNull();
+		expect(received).toHaveLength(2);
 	}, 20_000);
 });

@@ -1,6 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
-import { deliverProposal, deliveryPreview } from "./delivery.functions";
+import {
+	deliverProposal,
+	deliveryPreview,
+	refreshLoxepReceipt,
+} from "./delivery.functions";
 
 export function DeliveryPanel({
 	organizationId,
@@ -13,6 +17,7 @@ export function DeliveryPanel({
 }) {
 	const [confirm, setConfirm] = useState(false);
 	const [busy, setBusy] = useState(false);
+	const [refreshing, setRefreshing] = useState(false);
 	const [error, setError] = useState("");
 	const data = { organizationId, proposalId, revision };
 	const query = useQuery({
@@ -42,9 +47,30 @@ export function DeliveryPanel({
 			setBusy(false);
 		}
 	}
+	async function refreshReceipt() {
+		setError("");
+		setRefreshing(true);
+		try {
+			const result = await refreshLoxepReceipt({ data });
+			if (!result.ok) setError(result.message);
+			await query.refetch();
+		} catch {
+			setError("Could not refresh Loxep receipt status. Try again.");
+		} finally {
+			setRefreshing(false);
+		}
+	}
 	const current = query.data?.deliveries.find(
-		(record) => record.destination === query.data?.destination,
+		(record) =>
+			record.id === query.data?.currentDeliveryId &&
+			record.destination === query.data?.destination,
 	);
+	const previous = query.data?.previousDelivery;
+	const pollTarget = current?.status === "accepted" ? current : previous;
+	const priorRevision = previous?.receiptPoll?.receipt?.remoteRevision ?? "";
+	const expectedRevision = current
+		? (current.expectedRemoteRevision ?? "")
+		: priorRevision;
 	return (
 		<section className="space-y-3 rounded-xl border bg-card p-4 sm:p-5">
 			<h3 className="font-semibold">Loxep delivery</h3>
@@ -55,7 +81,14 @@ export function DeliveryPanel({
 			)}
 			{query.isError && (
 				<p role="alert" className="text-sm text-destructive">
-					Delivery status is unavailable.
+					Delivery status is unavailable.{" "}
+					<button
+						type="button"
+						className="underline"
+						onClick={() => void query.refetch()}
+					>
+						Retry
+					</button>
 				</p>
 			)}
 			{query.data && !query.data.destination && (
@@ -83,7 +116,16 @@ export function DeliveryPanel({
 					{delivery.outcome?.outcome === "accepted" && (
 						<p className="break-all text-xs text-muted-foreground">
 							Receipt {delivery.outcome.receipt.receiptId} ·{" "}
-							{delivery.outcome.receipt.status.replaceAll("_", " ")}
+							{(
+								delivery.receiptPoll?.receipt ?? delivery.outcome.receipt
+							).status.replaceAll("_", " ")}
+							{delivery.receiptPoll?.receipt?.remoteRevision && (
+								<>
+									{" "}
+									· Loxep draft revision{" "}
+									{delivery.receiptPoll.receipt.remoteRevision}
+								</>
+							)}
 						</p>
 					)}
 					{delivery.outcome?.outcome === "failed" && (
@@ -94,6 +136,33 @@ export function DeliveryPanel({
 					)}
 				</div>
 			))}
+			{previous?.outcome?.outcome === "accepted" &&
+				current?.status !== "accepted" && (
+					<p className="text-sm text-muted-foreground">
+						Last receipt from source revision {previous.revision} ·{" "}
+						{(
+							previous.receiptPoll?.receipt ?? previous.outcome.receipt
+						).status.replaceAll("_", " ")}
+						{priorRevision && <> · Loxep draft revision {priorRevision}</>}
+					</p>
+				)}
+			{pollTarget?.receiptPoll?.error && (
+				<p role="status" className="text-sm text-muted-foreground">
+					Loxep status refresh failed ·{" "}
+					{pollTarget.receiptPoll.error.replaceAll("_", " ")}. The last verified
+					status is shown.
+				</p>
+			)}
+			{query.data?.canSend && pollTarget?.outcome?.outcome === "accepted" && (
+				<button
+					type="button"
+					className="rounded-lg border px-3 py-2 text-sm"
+					disabled={refreshing || busy}
+					onClick={() => void refreshReceipt()}
+				>
+					{refreshing ? "Refreshing receipt…" : "Refresh Loxep receipt"}
+				</button>
+			)}
 			{query.data?.canSend &&
 				current?.status !== "accepted" &&
 				!(
@@ -109,7 +178,8 @@ export function DeliveryPanel({
 							Expected Loxep draft revision (optional)
 							<input
 								name="remoteRevision"
-								defaultValue={current?.expectedRemoteRevision ?? ""}
+								key={expectedRevision}
+								defaultValue={expectedRevision}
 								readOnly={Boolean(current)}
 								maxLength={160}
 								className="rounded-lg border bg-background px-3 py-2 text-sm"
@@ -118,14 +188,14 @@ export function DeliveryPanel({
 						<div className="flex flex-wrap gap-2">
 							<button
 								type="submit"
-								disabled={busy}
+								disabled={busy || refreshing}
 								className="rounded-lg bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground disabled:opacity-50"
 							>
 								{busy ? "Sending…" : `Send revision ${revision}`}
 							</button>
 							<button
 								type="button"
-								disabled={busy}
+								disabled={busy || refreshing}
 								onClick={() => setConfirm(false)}
 								className="rounded-lg border px-3 py-2 text-sm"
 							>
