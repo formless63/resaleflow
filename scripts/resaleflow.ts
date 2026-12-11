@@ -32,6 +32,8 @@ import {
 	summarizeItemComparables,
 } from "../src/features/resaleflow/research.server";
 import { createAskingResearch } from "../src/features/resaleflow/research-ebay.server";
+import { ResearchSourceError, searxngProvider, webSearchInput } from "../src/features/resaleflow/online-research";
+import { collectProduct, collectStockImage, productCollectInput, stockCollectInput } from "../src/features/resaleflow/research-collection";
 
 const [, , command = "help", ...args] = process.argv;
 const maxJson = 1_048_576;
@@ -62,6 +64,9 @@ const help = {
 		"invoice-review": "invoice-review <invoice.json>",
 		"product-extract":
 			"product-extract <source.json> or product-extract <metadata.json> <retained-content-file>",
+		"web-search": "web-search <query.json> (uses the configured SearXNG service)",
+		"product-collect": "product-collect <source.json> <new-output-file> (public HTTPS, robots checked)",
+		"stock-collect": "stock-collect <permission.json> <new-image-file> (authorized retrieval and local image validation)",
 		"comps-summarize": "comps-summarize <comparables.json>",
 		"ebay-ask": "ebay-ask <research-packet-or-export.json> <query> [task-id]",
 		"price-calculate": "price-calculate <estimate.json>",
@@ -335,6 +340,11 @@ async function run(): Promise<unknown> {
 				version: 1,
 				tools,
 				functions: help.commands,
+				researchTools: [
+					{ action: "web-search", permission: "configured search provider", sideEffect: "transmits search terms to the provider", input: z.toJSONSchema(webSearchInput, { io: "input" }) },
+					{ action: "product-collect", permission: "operator-authorized collection", sideEffect: "retrieves source bytes and creates an exclusive local file", input: z.toJSONSchema(productCollectInput, { io: "input" }) },
+					{ action: "stock-collect", permission: "explicit authorization to retrieve media", sideEffect: "retrieves and validates bytes, creating an exclusive local file", input: z.toJSONSchema(stockCollectInput, { io: "input" }) },
+				],
 				localTools: "bun run resaleflow image-tools list",
 				openapi: "/api/openapi.json",
 			};
@@ -430,6 +440,21 @@ async function run(): Promise<unknown> {
 			const content = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
 			return extractProductSource({ ...metadata, content });
 		}
+		case "web-search":
+			return searxngProvider(required(process.env.RESALEFLOW_SEARXNG_URL, "RESALEFLOW_SEARXNG_URL"))
+				.search(webSearchInput.parse(await readJson(args[0])));
+		case "product-collect": {
+			const path = required(args[1], "new output file");
+			const result = await collectProduct(productCollectInput.parse(await readJson(args[0])));
+			await outputFile(path, result.bytes);
+			return { artifact: path, ...result.extraction, retrieval: result.source };
+		}
+		case "stock-collect": {
+			const path = required(args[1], "new image file");
+			const { bytes, ...result } = await collectStockImage(stockCollectInput.parse(await readJson(args[0])));
+			await outputFile(path, bytes);
+			return { artifact: path, ...result };
+		}
 		case "comps-summarize": {
 			const comparables = z
 				.array(comparableSchema)
@@ -510,15 +535,17 @@ try {
 	}
 } catch (error) {
 	const expected = error instanceof CliError;
+	const sourceFailure = error instanceof ResearchSourceError;
 	const validation = error instanceof z.ZodError;
-	process.exitCode = expected ? error.exit : 2;
+	process.exitCode = expected ? error.exit : sourceFailure && error.code !== "search_configuration" ? 4 : 2;
 	process.stderr.write(
 		`${JSON.stringify({
 			error: {
-				code: expected ? error.code : "validation_error",
-				message: expected
+				code: expected || sourceFailure ? error.code : "validation_error",
+				message: expected || sourceFailure
 					? error.message
 					: "Input or output could not be processed. Check the schema and local path.",
+				...(sourceFailure ? { httpStatus: error.httpStatus, retryAfterMs: error.retryAfterMs } : {}),
 				...(validation
 					? {
 							details: error.issues.map((issue) => ({

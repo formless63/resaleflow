@@ -1,0 +1,33 @@
+name: resaleflow
+
+services:
+  search:
+    container_name: resaleflow-search
+    image: searxng/searxng:2026.12.6-410179429@sha256:649ac027b32c7175cd21f7dfb52d2aac208a4366d8fdb5df9861320b8c377581
+    profiles: ["research"]
+    environment:
+      SEARXNG_SECRET: ${RESALEFLOW_SEARCH_SECRET:?Set a random private SearXNG secret}
+      FORCE_OWNERSHIP: "false"
+    ports: ["127.0.0.1:${RESALEFLOW_SEARCH_PORT:-8888}:8080"]
+    volumes:
+      - ./tools/searxng/settings.yml:/etc/searxng/settings.yml:ro
+      - search-cache:/var/cache/searxng
+    networks: [research]
+    restart: unless-stopped
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 768m
+    cpus: 2
+    pids_limit: 128
+    healthcheck:
+      test: ["CMD", "/usr/local/searxng/.venv/bin/python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=3).close()"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  search-cache:
+    name: resaleflow-search-cache
+
+networks:
+  research:
+    name: resaleflow-search-private
