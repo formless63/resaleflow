@@ -44,7 +44,7 @@ Planning baseline `6a22d7658887b8fd9c238123306e8783eac5da877d9729be2fca30c36d180
 
 ## Research and operations increment
 
-The stacked operations branch adds SearXNG search, public HTTPS product collection, authorized CLI stock-image retrieval, native/OCR comparison on selected PDF pages, private invoice profiles and standalone Toolbox Compose targets. Use the [implementation ledger and examples](RESALEFLOW-OPERATIONS-MATURITY.md) for exact scope, verification and remaining browser, regrouping and durable batch work. Listing-package v1 and the companion receipt branch retain their existing roles.
+The stacked operations branch adds SearXNG search, public HTTPS product collection, authorized CLI stock-image retrieval, native/OCR comparison on selected PDF pages, private invoice profiles and standalone Toolbox Compose targets. It also includes isolated Chromium capture, original PDF and stock review, revisioned intake regrouping, and restartable saves for reviewed image batches. Use the [implementation ledger and examples](RESALEFLOW-OPERATIONS-MATURITY.md) for verified scope and remaining work. Listing-package v1 and the companion receipt branch retain their existing roles.
 
 ## Acceptance coverage
 
@@ -60,8 +60,8 @@ The stacked operations branch adds SearXNG search, public HTTPS product collecti
 ## Continue next
 
 1. Review draft PR CI and keep additive migrations frozen. Exercise backed-up private assets and database together in a restore rehearsal.
-2. Add inbox re-grouping and an item/line split-and-merge transaction, then richer acquisition and inspection evidence. Keep corrections revisioned.
-3. Extend the [photo studio](RESALEFLOW-PHOTOGRAPHY.md) with detached batch and preview jobs and reusable generated masks. Verify the paired-background matte on real captures and qualify physical devices and GPU inference.
+2. Add an atomic item and invoice-line split-and-merge transaction, coordinate overlays and richer acquisition evidence. Keep corrections revisioned.
+3. Extend the [photo studio](RESALEFLOW-PHOTOGRAPHY.md) with durable preview rendering, bulk cancellation and reusable generated masks. Verify the paired-background matte on real captures and qualify physical devices and GPU inference.
 4. Coordinate the [Loxep receiver contract](RESALEFLOW-LOXEP.md) and receipt polling with the companion agent. Qualify cross-application staged media, conflict handling, inventory reconciliation and callbacks synthetically before any real account connection.
 5. Add workbench-native search/index projections, durable notifications and deterministic retry jobs. Qualify an authorized completed-sale source before expanding valuation.
 6. Keep the optional toolbox local unless distribution and execution isolation have been reviewed. Evaluate wider invoice2data supplier coverage, Docling, PaddleOCR, more weight-licensed segmentation models, Crawl4AI and SearXNG. No live marketplace activity has been exercised.

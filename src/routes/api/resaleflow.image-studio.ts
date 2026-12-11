@@ -22,7 +22,7 @@ export const Route = createFileRoute("/api/resaleflow/image-studio")({
 						);
 					const actor = await humanActor(request.headers);
 					const input = await parseJsonBody(request, studioRequest, {
-						maxBytes: 8192,
+						maxBytes: 40_960,
 					});
 					if (
 						input.action === "saveOptions" ||
@@ -33,6 +33,16 @@ export const Route = createFileRoute("/api/resaleflow/image-studio")({
 							"#/features/resaleflow/image-studio-jobs.server"
 						);
 						return studioBackgroundSave(actor, input);
+					}
+					if (
+						input.action === "queueBulkSave" ||
+						input.action === "bulkSaveStatus" ||
+						input.action === "retryBulkSave"
+					) {
+						const { studioBulkSave } = await import(
+							"#/features/resaleflow/image-studio-jobs.server"
+						);
+						return studioBulkSave(actor, input);
 					}
 					const { renderStudioImage } = await import(
 						"#/features/resaleflow/image-studio.server"

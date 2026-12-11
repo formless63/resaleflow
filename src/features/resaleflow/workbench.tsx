@@ -47,7 +47,7 @@ type Data = Awaited<ReturnType<typeof workbenchRead>>;
 type InboxDetail = Extract<Data, { batch: unknown }>;
 type RequestDetail = Extract<Data, { request: unknown }>;
 type ProposalDetail = Extract<Data, { proposal: unknown }>;
-type Asset = InboxDetail["assets"][number];
+type Asset = Omit<InboxDetail["assets"][number], "uploadGroup">;
 type Item = ProposalDetail["item"];
 type View = "inbox" | "items" | "requests" | "proposals";
 const fields =
@@ -1038,6 +1038,7 @@ function BatchDetail({
 				<Suspense fallback={<p role="status">Opening image studio…</p>}>
 					<ImageStudio
 						org={org}
+						batchId={batch.id}
 						assets={assets}
 						initialId={studioId}
 						canEdit={canEdit}

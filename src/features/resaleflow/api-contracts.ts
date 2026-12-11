@@ -45,6 +45,13 @@ const created = { createdAt: timestamp, createdBy: z.string() };
 const rev = { revision: z.number().int().positive(), ...created };
 const scoped = { id, organizationId: z.string().min(1).max(128), ...created };
 const batch = batchInput.extend(scoped);
+const grouping = z.object({
+	id,
+	batchId: id,
+	...rev,
+	assetIds: z.array(id).min(1).max(64),
+	group: z.string().max(120),
+});
 const asset = z.object({
 	id,
 	batchId: id,
@@ -88,7 +95,11 @@ const readResult = z.union([
 	...[batch, item, proposal, request].map((schema) =>
 		z.object({ items: z.array(schema), nextCursor: id.nullable() }),
 	),
-	z.object({ batch, assets: z.array(asset) }),
+	z.object({
+		batch,
+		groupingRevision: z.int().nonnegative(),
+		assets: z.array(asset.extend({ uploadGroup: z.string() })),
+	}),
 	z.object({ request, events: z.array(event) }),
 	z.object({
 		workingItem: item,
@@ -232,7 +243,9 @@ export const workbenchOperations: ApiOperation[] = [
 			...errors,
 			200: {
 				description: "Updated record",
-				schema: z.object({ data: z.union([batch, item, request, proposal]) }),
+				schema: z.object({
+					data: z.union([batch, grouping, item, request, proposal]),
+				}),
 			},
 		},
 	}),

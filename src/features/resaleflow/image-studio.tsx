@@ -103,6 +103,7 @@ function retainedRecipe(
 
 export default function ImageStudio({
 	org,
+	batchId,
 	assets,
 	initialId,
 	canEdit,
@@ -110,6 +111,7 @@ export default function ImageStudio({
 	onSaved,
 }: {
 	org: string;
+	batchId: string;
 	assets: StudioAsset[];
 	initialId: string;
 	canEdit: boolean;
@@ -198,6 +200,7 @@ export default function ImageStudio({
 				<StudioEditor
 					key={selected}
 					org={org}
+					batchId={batchId}
 					source={source}
 					current={current}
 					assets={assets}
@@ -213,6 +216,7 @@ export default function ImageStudio({
 
 function StudioEditor({
 	org,
+	batchId,
 	source,
 	current,
 	assets,
@@ -220,6 +224,7 @@ function StudioEditor({
 	onSaved,
 }: {
 	org: string;
+	batchId: string;
 	source: StudioAsset;
 	current: StudioAsset;
 	assets: StudioAsset[];
@@ -858,6 +863,8 @@ function StudioEditor({
 						key={key}
 						org={org}
 						recipe={recipe}
+						batchId={batchId}
+						sourceId={source.id}
 						assets={assets}
 						onSaved={onSaved}
 					/>

@@ -1,10 +1,15 @@
 import { useEffect, useRef, useState } from "react";
+import type { z } from "zod";
 import { AssetImage } from "./asset-image";
 import { browserId } from "./browser-id";
 import type { Recipe, StudioAsset } from "./image-studio";
 import { requestStudio, useObjectUrl } from "./image-studio-client";
 import {
+	type StudioBulkStatus,
 	type StudioSaveStatus,
+	studioBulkLimit,
+	type studioBulkSaveEntry,
+	studioBulkStatus,
 	studioSaveStatus,
 } from "./image-studio-contracts";
 
@@ -16,15 +21,38 @@ type BulkResult = {
 	error?: string;
 	saved?: boolean;
 };
-const bulkLimit = 8;
+function bulkRecipe(recipe: Recipe, original: StudioAsset) {
+	const {
+		exposureFactor,
+		contrastFactor,
+		saturationFactor,
+		whiteBalance,
+		highlightSoftening,
+	} = recipe;
+	return {
+		schemaVersion: 2 as const,
+		sourceSha256: original.sha256,
+		exposureFactor,
+		contrastFactor,
+		saturationFactor,
+		whiteBalance,
+		highlightSoftening,
+		maxDimension: recipe.maxDimension,
+		framing: recipe.framing && { ...recipe.framing, subject: false },
+	};
+}
 
 export function BulkImageEdits({
 	org,
+	batchId,
+	sourceId,
 	recipe,
 	assets,
 	onSaved,
 }: {
 	org: string;
+	batchId: string;
+	sourceId: string;
 	recipe: Recipe;
 	assets: StudioAsset[];
 	onSaved: () => void;
@@ -41,6 +69,140 @@ export function BulkImageEdits({
 		(id) => results[id]?.preview && !results[id]?.saved,
 	);
 
+	const [enabled, setEnabled] = useState(false);
+	const [runId, setRunId] = useState("");
+	const [lookupId, setLookupId] = useState("");
+	const [run, setRun] = useState<StudioBulkStatus>();
+	const [runError, setRunError] = useState("");
+	const [runBusy, setRunBusy] = useState(false);
+	const refresh = useRef(onSaved);
+	refresh.current = onSaved;
+	const submitted = useRef<{
+		key: string;
+		id: string;
+		entries: z.infer<typeof studioBulkSaveEntry>[];
+	}>(undefined);
+	const storageKey = `resaleflow:studio-bulk:${org}:${batchId}`;
+	const pending =
+		!run ||
+		run.entries.some(({ state }) =>
+			["created", "retry", "active"].includes(state),
+		);
+
+	useEffect(() => {
+		const controller = new AbortController();
+		try {
+			setRunId(sessionStorage.getItem(storageKey) ?? "");
+		} catch {
+			/* Storage is optional. */
+		}
+		void requestStudio(
+			{ action: "saveOptions", organizationId: org, assetId: sourceId },
+			controller.signal,
+		)
+			.then((response) => response.json())
+			.then(({ data }) => setEnabled(data?.enabled === true))
+			.catch(() => {});
+		return () => controller.abort();
+	}, [org, sourceId, storageKey]);
+
+	useEffect(() => {
+		if (!runId || !pending || runBusy || runError) return;
+		const controller = new AbortController();
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		async function update() {
+			try {
+				const response = await requestStudio(
+					{
+						action: "bulkSaveStatus",
+						organizationId: org,
+						batchId,
+						bulkId: runId,
+					},
+					controller.signal,
+				);
+				const next = studioBulkStatus.parse((await response.json()).data);
+				controller.signal.throwIfAborted();
+				setRun(next);
+				if (next.entries.some(({ state }) => state === "completed"))
+					refresh.current();
+				timer = setTimeout(update, 1800);
+			} catch (error) {
+				if (!controller.signal.aborted)
+					setRunError(
+						error instanceof Error
+							? error.message
+							: "Could not read bulk save status.",
+					);
+			}
+		}
+		void update();
+		return () => {
+			controller.abort();
+			clearTimeout(timer);
+		};
+	}, [batchId, org, pending, runBusy, runError, runId]);
+
+	function remember(id: string) {
+		try {
+			sessionStorage.setItem(storageKey, id);
+		} catch {
+			/* The run ID can still be copied. */
+		}
+		setRunId(id);
+	}
+
+	async function queueReviewed() {
+		if (runBusy || (runId && pending && !runError)) return;
+		const items = ready.flatMap((id) => {
+			const original = originals.find((asset) => asset.id === id);
+			const preview = results[id]?.preview;
+			return original && preview
+				? [
+						{
+							assetId: id,
+							recipe: bulkRecipe(recipe, original),
+							expectedSha256: preview.digest,
+						},
+					]
+				: [];
+		});
+		if (!items.length) return;
+		const key = JSON.stringify(items);
+		if (submitted.current?.key !== key)
+			submitted.current = {
+				key,
+				id: browserId(),
+				entries: items.map((item) => ({ ...item, jobId: browserId() })),
+			};
+		const { id, entries } = submitted.current;
+		setRun(undefined);
+		remember(id);
+		await sendRun({
+			action: "queueBulkSave",
+			organizationId: org,
+			batchId,
+			bulkId: id,
+			entries,
+		});
+	}
+
+	async function sendRun(input: Parameters<typeof requestStudio>[0]) {
+		setRunBusy(true);
+		setRunError("");
+		try {
+			const response = await requestStudio(input, AbortSignal.timeout(30_000));
+			setRun(studioBulkStatus.parse((await response.json()).data));
+			refresh.current();
+		} catch (error) {
+			setRunError(
+				error instanceof Error ? error.message : "Could not update bulk save.",
+			);
+		} finally {
+			setRunBusy(false);
+		}
+	}
+
 	async function process(action: "preview" | "save") {
 		if (active.current) return;
 		const controller = new AbortController();
@@ -52,27 +214,10 @@ export function BulkImageEdits({
 				if (controller.signal.aborted) break;
 				const original = originals.find((asset) => asset.id === id);
 				if (!original) continue;
-				const {
-					exposureFactor,
-					contrastFactor,
-					saturationFactor,
-					whiteBalance,
-					highlightSoftening,
-				} = recipe;
 				const input = {
 					organizationId: org,
 					assetId: id,
-					recipe: {
-						schemaVersion: 2 as const,
-						sourceSha256: original.sha256,
-						exposureFactor,
-						contrastFactor,
-						saturationFactor,
-						whiteBalance,
-						highlightSoftening,
-						maxDimension: recipe.maxDimension,
-						framing: recipe.framing && { ...recipe.framing, subject: false },
-					},
+					recipe: bulkRecipe(recipe, original),
 				};
 				let result: BulkResult = { ...results[id], error: undefined };
 				try {
@@ -111,9 +256,9 @@ export function BulkImageEdits({
 			<summary className="cursor-pointer font-medium">Batch edits</summary>
 			<div className="mt-3 space-y-3">
 				<p className="text-xs text-muted-foreground">
-					Apply the current color and canvas to up to {bulkLimit} originals. Set
-					crops, rotation and masks in the individual editor. Review previews
-					before saving.
+					Apply the current color and canvas to up to {studioBulkLimit}{" "}
+					originals. Set crops, rotation and masks in the individual editor.
+					Review previews before saving.
 				</p>
 				<ul
 					aria-label="Batch edit originals"
@@ -127,7 +272,7 @@ export function BulkImageEdits({
 									checked={selected.includes(asset.id)}
 									disabled={
 										busy ||
-										(selected.length >= bulkLimit &&
+										(selected.length >= studioBulkLimit &&
 											!selected.includes(asset.id))
 									}
 									onChange={(event) => {
@@ -157,11 +302,26 @@ export function BulkImageEdits({
 					<button
 						type="button"
 						className={button}
-						disabled={busy || !ready.length}
+						disabled={busy || runBusy || !ready.length}
 						onClick={() => void process("save")}
 					>
 						Save {ready.length} selected previews
 					</button>
+					{enabled && (
+						<button
+							type="button"
+							className={button}
+							disabled={
+								busy ||
+								runBusy ||
+								!ready.length ||
+								Boolean(runId && pending && !runError)
+							}
+							onClick={() => void queueReviewed()}
+						>
+							Queue {ready.length} reviewed previews
+						</button>
+					)}
 					{busy && (
 						<button
 							type="button"
@@ -172,6 +332,90 @@ export function BulkImageEdits({
 						</button>
 					)}
 				</div>
+				{(enabled || runId) && (
+					<section
+						className="space-y-2 border-t pt-3 text-xs"
+						aria-label="Background batch saves"
+					>
+						{runId && (
+							<p>
+								Run ID <code className="break-all">{runId}</code>
+							</p>
+						)}
+						{run && (
+							<ul className="space-y-1">
+								{run.entries.map(({ assetId, state }) => (
+									<li key={assetId}>
+										{assets.find((asset) => asset.id === assetId)?.name ??
+											assetId}{" "}
+										· {state}
+									</li>
+								))}
+							</ul>
+						)}
+						{runError && (
+							<p role="alert" className="text-destructive">
+								{runError}
+							</p>
+						)}
+						{runError && runId && (
+							<button
+								type="button"
+								className={button}
+								onClick={() => {
+									setRun(undefined);
+									setRunError("");
+								}}
+							>
+								Check run again
+							</button>
+						)}
+						{enabled &&
+							run?.entries.some(({ state }) => state === "failed") && (
+								<button
+									type="button"
+									className={button}
+									disabled={runBusy}
+									onClick={() =>
+										void sendRun({
+											action: "retryBulkSave",
+											organizationId: org,
+											batchId,
+											bulkId: runId,
+										})
+									}
+								>
+									Retry failed images
+								</button>
+							)}
+						{enabled && (
+							<form
+								className="flex flex-wrap items-end gap-2"
+								onSubmit={(event) => {
+									event.preventDefault();
+									setRun(undefined);
+									setRunError("");
+									remember(lookupId.trim());
+								}}
+							>
+								<label className="grid gap-1">
+									Previous run ID
+									<input
+										className="rounded-md border bg-background px-2 py-1"
+										maxLength={36}
+										pattern="[a-fA-F0-9-]{36}"
+										required
+										value={lookupId}
+										onChange={(event) => setLookupId(event.currentTarget.value)}
+									/>
+								</label>
+								<button type="submit" className={button} disabled={runBusy}>
+									Open run
+								</button>
+							</form>
+						)}
+					</section>
+				)}
 			</div>
 		</details>
 	);

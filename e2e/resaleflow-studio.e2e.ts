@@ -190,6 +190,60 @@ test("studio decodes HEIC and saves the exact CLI-renderable derivative", async 
 		expect(bulkRecipe.framing).toMatchObject({ width: 640, height: 640, subject: false });
 		await expect(bulk.getByRole("status").filter({ hasText: "Derivative saved" })).toHaveCount(1);
 		if (durable) {
+			await bulk.getByRole("checkbox", { name: photo, exact: true }).check();
+			await studio.getByRole("button", { name: "Render batch previews" }).click();
+			const queueBulk = studio.getByRole("button", { name: "Queue 2 reviewed previews" });
+			await expect(queueBulk).toBeEnabled();
+			const queuedBatch = page.waitForResponse((response) =>
+				response.url().endsWith(route) && response.request().postDataJSON().action === "queueBulkSave");
+			await queueBulk.click();
+			const batchResponse = await queuedBatch;
+			expect(batchResponse.status(), await batchResponse.text()).toBe(200);
+			const bulkInput = batchResponse.request().postDataJSON();
+			const sessionHeaders = { Origin: baseURL as string };
+			const statusQuery = { organizationId: bulkInput.organizationId, batchId: bulkInput.batchId,
+				bulkId: bulkInput.bulkId, action: "bulkSaveStatus" };
+			// A caller cannot partially enqueue a run if a later job ID conflicts.
+			const partialIds = [randomUUID(), bulkInput.entries[1].jobId];
+			const partial = { ...bulkInput, bulkId: randomUUID(),
+				entries: bulkInput.entries.map((entry: object, index: number) => ({ ...entry, jobId: partialIds[index] })) };
+			expect((await page.request.post(route, { headers: sessionHeaders, data: partial })).status()).toBe(409);
+			expect((await page.request.post(route, { headers: sessionHeaders,
+				data: { ...statusQuery, bulkId: partial.bulkId } })).status()).toBe(404);
+			const singleLookup = { action: "saveStatus", organizationId: bulkInput.organizationId,
+				assetId: bulkInput.entries[0].assetId, jobId: partialIds[0] };
+			expect((await page.request.post(route, { headers: sessionHeaders, data: singleLookup })).status()).toBe(404);
+			expect((await request.post(route, { headers: sessionHeaders, data: statusQuery })).status()).toBe(401);
+			expect((await page.request.post(route, { headers: sessionHeaders,
+				data: { ...statusQuery, organizationId: randomUUID() } })).status()).toBe(404);
+			expect((await page.request.post(route, { headers: sessionHeaders,
+				data: { ...statusQuery, batchId: randomUUID() } })).status()).toBe(404);
+			expect((await page.request.post(route, { headers: sessionHeaders,
+				data: { ...bulkInput, entries: bulkInput.entries.map((entry: object) => ({ ...entry, expectedSha256: "a".repeat(64) })) } })).status()).toBe(409);
+			await page.keyboard.press("Escape");
+			await expect(studio).toBeHidden();
+			await page.reload();
+			await page.getByRole("button", { name: `Edit or review ${stored.name}` }).click();
+			await studio.getByText("Batch edits", { exact: true }).click();
+			const run = studio.getByRole("region", { name: "Background batch saves" });
+			await expect(run.getByText(bulkInput.bulkId, { exact: true })).toBeVisible();
+			const restartMarker = process.env.RESALEFLOW_BULK_RESTART_MARKER;
+			if (restartMarker) {
+				await expect(run.getByRole("listitem").filter({ hasText: "· created" })).toHaveCount(2);
+				await writeFile(restartMarker, "start fixture worker", { flag: "wx" });
+			}
+			await expect(run.getByRole("listitem").filter({ hasText: "· completed" })).toHaveCount(2, { timeout: 25_000 });
+			const replayBulk = await page.request.post(route, { headers: sessionHeaders, data: bulkInput });
+			expect(replayBulk.status()).toBe(200);
+			const bulkReceipt = (await replayBulk.json()).data;
+			for (const entry of bulkInput.entries) {
+				const saved = bulkReceipt.entries.find(({ jobId }: { jobId: string }) => jobId === entry.jobId);
+				expect(saved.state).toBe("completed");
+				expect(saved.derivative.sha256).toBe(entry.expectedSha256);
+				const params = new URLSearchParams({ organizationId: bulkInput.organizationId, id: saved.derivative.assetId });
+				const bytes = await page.request.get(`/api/v1/resaleflow/assets?${params}`);
+				expect(sha256(await bytes.body())).toBe(entry.expectedSha256);
+			}
 			await studio.getByLabel("Soften highlights").fill("0.2");
 			await studio.getByLabel("Radial lens correction").fill("0.05");
 			await studio.getByRole("button", { name: "Render preview", exact: true }).click();

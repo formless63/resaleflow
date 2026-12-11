@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { ApiHttpError } from "#/integrations/api-platform/responses";
@@ -15,6 +16,15 @@ import {
 	scoped,
 	WorkbenchError,
 } from "./workbench.server";
+
+function equivalentRecipe(retained: string, incoming: string) {
+	if (retained === incoming) return true;
+	try {
+		return isDeepStrictEqual(JSON.parse(retained), JSON.parse(incoming));
+	} catch {
+		return false;
+	}
+}
 
 export async function boundedUpload(request: Request) {
 	const declared = request.headers.get("content-length");
@@ -239,7 +249,8 @@ export async function uploadAsset(
 			);
 		if (
 			prior &&
-			(prior.originalId !== (originalId ?? null) || prior.recipe !== recipe)
+			(prior.originalId !== (originalId ?? null) ||
+				!equivalentRecipe(prior.recipe, recipe))
 		) {
 			conflict("These bytes are already attached with different provenance.");
 		}
