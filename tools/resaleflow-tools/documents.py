@@ -6,6 +6,7 @@ import io
 import itertools
 import re
 import shutil
+import string
 import subprocess
 import zipfile
 from datetime import date, datetime, time, timedelta
@@ -191,27 +192,35 @@ def ocr_image(image, language):
     }
 
 
-def pdf_page(page, run_ocr, language):
+def raster_page(page, language):
+    width, height = page.width * 200 / 72, page.height * 200 / 72
+    if width <= 0 or height <= 0 or width * height > MAX_PIXELS:
+        raise InvalidInput("PDF raster exceeds the image limit.")
+    rendered = page.to_image(resolution=200).original
+    return {"page": page.page_number, **ocr_image(rendered, language)}
+
+
+def pdf_table(table):
+    data = table_rows(table.extract())
+    for record, detected in zip(data["rows"], table.rows):
+        record["cellBboxes"] = detected.cells[: len(record["values"])]
+    return {"bbox": table.bbox, **data}
+
+
+def pdf_page(page, run_ocr, language, compare_ocr=False):
     text = page.extract_text() or ""
-    if not text.strip() and run_ocr:
-        width, height = page.width * 200 / 72, page.height * 200 / 72
-        if width <= 0 or height <= 0 or width * height > MAX_PIXELS:
-            raise InvalidInput("PDF raster exceeds the image limit.")
-        rendered = page.to_image(resolution=200).original
-        return {"page": page.page_number, **ocr_image(rendered, language)}
+    if not text.strip() and run_ocr and not compare_ocr:
+        return raster_page(page, language)
 
     tokens = page.extract_words()
     table_warning = None
     tables = []
     if text.strip():
         if len(page.edges) <= 150:
-            tables = [
-                {"bbox": table.bbox, **table_rows(table.extract())}
-                for table in page.find_tables()[:16]
-            ]
+            tables = [pdf_table(table) for table in page.find_tables()[:16]]
         else:
             table_warning = "The page exceeds the edge limit for ruled-table detection."
-    return {
+    native = {
         "page": page.page_number,
         "width": page.width,
         "height": page.height,
@@ -231,15 +240,44 @@ def pdf_page(page, run_ocr, language):
         if not text.strip()
         else table_warning,
     }
+    if compare_ocr:
+        try:
+            raster = raster_page(page, language)
+        except (MissingTool, InvalidInput, subprocess.SubprocessError) as error:
+            native["ocrComparison"] = {
+                "status": "unavailable" if isinstance(error, MissingTool) else "failed",
+            }
+        else:
+            native_words = set(re.findall(r"\w+", native["text"].casefold()))
+            scanned_words = set(re.findall(r"\w+", raster["text"].casefold()))
+            native["ocrComparison"] = {
+                "status": "available",
+                "candidate": raster,
+                "commonDistinctTokens": len(native_words & scanned_words),
+                "ocrOnlyDistinctTokens": len(scanned_words - native_words),
+                "nativeOnlyDistinctTokens": len(native_words - scanned_words),
+            }
+        if not text.strip():
+            native["warning"] = "No native text found. Check the OCR candidate."
+    return native
 
 
-def extract_pdf(data, page_limit, run_ocr, language):
+def extract_pdf(data, page_limit, run_ocr, language, compare_ocr_pages=()):
     import pdfplumber
 
     with pdfplumber.open(io.BytesIO(data)) as pdf:
+        selected = set(compare_ocr_pages)
+        if len(selected) > 4 or any(
+            page < 1 or page > min(page_limit, len(pdf.pages)) for page in selected
+        ):
+            raise InvalidInput(
+                "Select up to four OCR comparison pages within the extracted page range."
+            )
         pages = []
         for page in pdf.pages[:page_limit]:
-            pages.append(pdf_page(page, run_ocr, language))
+            pages.append(
+                pdf_page(page, run_ocr, language, page.page_number in selected)
+            )
             page.close()
         return {
             "pages": pages,
@@ -248,26 +286,99 @@ def extract_pdf(data, page_limit, run_ocr, language):
         }
 
 
-def synthetic_invoice(pages):
-    """One explicitly selected, supplier-specific template with exact decimal strings."""
+SYNTHETIC_PROFILE = {
+    "schemaVersion": 1,
+    "template": "synthetic-distributor-v1",
+    "issuer": "ResaleFlow Fixture Supply",
+    "aliases": ["ResaleFlow Fixture Supply"],
+    "itemStart": "BEGIN ITEMS",
+    "itemEnd": "END ITEMS",
+    "delimiter": "|",
+    "labels": {
+        "invoice_number": "Invoice",
+        "currency": "Currency",
+        "subtotal": "Subtotal",
+        "discount": "Discount",
+        "freight": "Freight",
+        "tax": "Tax",
+        "amount": "Total",
+    },
+}
+
+
+def validate_invoice_profile(profile):
+    def literal(value, limit):
+        return (
+            isinstance(value, str)
+            and 1 <= len(value) <= limit
+            and value.strip() == value
+            and all(char.isprintable() for char in value)
+        )
+
+    keys = set(SYNTHETIC_PROFILE)
+    if (
+        not isinstance(profile, dict)
+        or set(profile) != keys
+        or type(profile["schemaVersion"]) is not int
+        or profile["schemaVersion"] != 1
+    ):
+        raise InvalidInput(
+            "Use an invoice profile object with the documented version 1 fields."
+        )
+    if (
+        not isinstance(profile["template"], str)
+        or not re.fullmatch(
+            r"[a-z][a-z0-9-]{0,65}-v[1-9][0-9]{0,3}", profile["template"]
+        )
+        or not literal(profile["issuer"], 100)
+        or not isinstance(profile["aliases"], list)
+        or not 1 <= len(profile["aliases"]) <= 8
+        or not all(literal(alias, 100) for alias in profile["aliases"])
+        or not literal(profile["itemStart"], 80)
+        or not literal(profile["itemEnd"], 80)
+        or profile["itemStart"] == profile["itemEnd"]
+        or not literal(profile["delimiter"], 1)
+        or profile["delimiter"] not in string.punctuation
+        or not isinstance(profile["labels"], dict)
+        or set(profile["labels"]) != set(SYNTHETIC_PROFILE["labels"])
+        or not all(literal(label, 80) for label in profile["labels"].values())
+        or len(set(profile["labels"].values())) != len(profile["labels"])
+    ):
+        raise InvalidInput(
+            "Use a versioned template name, literal markers and labels, and one punctuation delimiter."
+        )
+    return profile
+
+
+def extract_invoice_candidate(pages, profile=SYNTHETIC_PROFILE):
+    """Extract candidate fields for an explicitly selected delimited native-text layout."""
     from invoice2data.exceptions import RequiredFieldsMissingError
     from invoice2data.extract.invoice_template import InvoiceTemplate
 
     money = r"([0-9]{1,12}\.[0-9]{2})"
-    patterns = {
-        "invoice_number": r"(?m)^Invoice: ([A-Z0-9-]{1,64})$",
-        "currency": r"(?m)^Currency: (USD|CAD|EUR|GBP)$",
-        "subtotal": rf"(?m)^Subtotal: {money}$",
-        "discount": rf"(?m)^Discount: {money}$",
-        "freight": rf"(?m)^Freight: {money}$",
-        "tax": rf"(?m)^Tax: {money}$",
-        "amount": rf"(?m)^Total: {money}$",
+    groups = {
+        "invoice_number": r"([A-Za-z0-9-]{1,64})",
+        "currency": r"([A-Z]{3})",
     }
+    patterns = {
+        field: rf"(?m)^{re.escape(label)}: {groups.get(field, money)}$"
+        for field, label in profile["labels"].items()
+    }
+    template_name = profile["template"]
+    separator = f" {profile['delimiter']} "
+    separator_pattern = re.escape(separator)
+    item_pattern = (
+        rf"^(?P<supplier_id>[\w-]{{1,64}}){separator_pattern}(?P<mpn>[\w-]{{1,64}}){separator_pattern}"
+        rf"(?P<quantity>[1-9][0-9]{{0,5}}){separator_pattern}(?P<unit_cost>[0-9]{{1,12}}\.[0-9]{{2}}){separator_pattern}"
+        r"(?P<line_total>[0-9]{1,12}\.[0-9]{2})$"
+    )
     template = InvoiceTemplate(
         {
-            "template_name": "synthetic-distributor-v1",
-            "issuer": "ResaleFlow Fixture Supply",
-            "keywords": [r"ResaleFlow Fixture Supply"],
+            "template_name": template_name,
+            "issuer": profile["issuer"],
+            "keywords": [
+                r"(?m)^(?:" + "|".join(map(re.escape, profile["aliases"])) + ")$"
+            ],
             "exclude_keywords": [],
             "fields": {
                 **{
@@ -276,28 +387,23 @@ def synthetic_invoice(pages):
                 },
                 "items": {
                     "parser": "lines",
-                    "start": r"(?m)^BEGIN ITEMS$",
-                    "end": r"(?m)^END ITEMS$",
-                    "line": (
-                        r"^(?P<supplier_id>[\w-]{1,64}) \| (?P<mpn>[\w-]{1,64}) \| "
-                        r"(?P<quantity>[1-9][0-9]{0,5}) \| (?P<unit_cost>[0-9]{1,12}\.[0-9]{2}) \| "
-                        r"(?P<line_total>[0-9]{1,12}\.[0-9]{2})$"
-                    ),
+                    "start": rf"(?m)^{re.escape(profile['itemStart'])}$",
+                    "end": rf"(?m)^{re.escape(profile['itemEnd'])}$",
+                    "line": item_pattern,
                 },
             },
             # Missing monetary values remain unknown rather than receiving a fallback currency or zero.
             "required_fields": ["invoice_number", "issuer"],
         }
     )
-    raw = "\n".join(
-        page["text"] for page in pages if page["reader"]["name"] == "pdfplumber"
-    )
+    native_pages = [page for page in pages if page["reader"]["name"] == "pdfplumber"]
+    raw = "\n".join(page["text"] for page in native_pages)
     if not template.matches_input(raw):
-        return {"template": "synthetic-distributor-v1", "status": "no_match"}
+        return {"template": template_name, "status": "no_match"}
     try:
         parsed = template.extract(raw, "", None)
     except RequiredFieldsMissingError:
-        return {"template": "synthetic-distributor-v1", "status": "incomplete"}
+        return {"template": template_name, "status": "incomplete"}
 
     fields = {
         field: parsed.get(field) if isinstance(parsed.get(field), str) else None
@@ -308,7 +414,7 @@ def synthetic_invoice(pages):
     for field, pattern in patterns.items():
         reference = [
             {"page": page["page"], "line": index, "text": line}
-            for page in pages
+            for page in native_pages
             for index, line in enumerate(page["text"].splitlines(), start=1)
             if re.fullmatch(pattern, line)
         ]
@@ -317,22 +423,26 @@ def synthetic_invoice(pages):
 
     items = []
     source_items = {}
-    for page in pages:
+    unmatched_lines = []
+    inside = False
+    for page in native_pages:
         for index, line in enumerate(page["text"].splitlines(), start=1):
-            if " | " in line:
-                source_items.setdefault(" ".join(line.split()), []).append(
-                    {
-                        "page": page["page"],
-                        "line": index,
-                        "text": line,
-                    }
-                )
+            if line == profile["itemStart"]:
+                inside = True
+            elif line == profile["itemEnd"]:
+                inside = False
+            elif inside and line.strip():
+                location = {"page": page["page"], "line": index, "text": line}
+                if re.fullmatch(item_pattern, line):
+                    source_items.setdefault(line, []).append(location)
+                elif len(unmatched_lines) < MAX_WORDS:
+                    unmatched_lines.append(location)
     for item in parsed.get("items", []):
         projection = {
             key: item[key]
             for key in ("supplier_id", "mpn", "quantity", "unit_cost", "line_total")
         }
-        source_line = " | ".join(projection.values())
+        source_line = separator.join(projection.values())
         candidates = source_items.get(source_line, [])
         items.append(
             {
@@ -346,6 +456,8 @@ def synthetic_invoice(pages):
 
     charges = ("subtotal", "discount", "freight", "tax", "amount")
     warnings = []
+    if unmatched_lines or inside or any(source_items.values()):
+        warnings.append("Some item lines or boundaries need manual review.")
     reconciliation = None
     if all(fields[key] is not None for key in charges) and items:
         subtotal, discount, freight, tax, amount = (
@@ -370,13 +482,14 @@ def synthetic_invoice(pages):
             "Some values or lines are missing. Reconciliation remains unknown."
         )
     return {
-        "template": "synthetic-distributor-v1",
+        "template": template_name,
         "status": "candidate",
         "engineVersion": version("invoice2data"),
         "issuer": parsed["issuer"],
         "fields": fields,
         "sources": references,
         "items": items,
+        "unmatchedItemLines": unmatched_lines,
         "reconciliation": reconciliation,
         "warnings": warnings,
         "merchandiseState": "ordered",

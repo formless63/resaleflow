@@ -20,11 +20,12 @@ from common import MIB, InvalidInput, MissingTool, read_file, receipt
 from documents import (
     extract_csv,
     extract_eml,
+    extract_invoice_candidate,
     extract_pdf,
     extract_xlsx,
     ocr_image,
-    synthetic_invoice,
     tesseract_info,
+    validate_invoice_profile,
 )
 from image_batch import MAX_BATCH_BYTES, edit_batch, group_images
 from image_recipe import MAX_RECIPE_BYTES, RECIPE_SCHEMA, recipe_digest, recipe_from
@@ -51,7 +52,7 @@ PACKAGES = {
 
 REGISTRY = {
     "document.extract": {
-        "summary": "Read local PDF, CSV, XLSX or plain-text EML evidence. Optional OCR and synthetic supplier invoice template.",
+        "summary": "Read local PDF, CSV, XLSX or plain-text EML evidence. Optional OCR comparison and private literal-label invoice profiles.",
         "permission": "Local file read",
         "sideEffects": [],
         "example": "document extract invoice.pdf --invoice-template synthetic-distributor-v1",
@@ -180,8 +181,20 @@ def parse_args():
         "--pages", type=int, choices=range(1, 26), default=5, metavar="1..25"
     )
     extract.add_argument("--ocr", action="store_true")
+    extract.add_argument(
+        "--compare-ocr-page",
+        type=int,
+        action="append",
+        default=[],
+        metavar="PAGE",
+        help="Retain an OCR alternative on a selected PDF page, up to four pages",
+    )
     extract.add_argument("--language", type=as_language, default="eng")
-    extract.add_argument("--invoice-template", choices=["synthetic-distributor-v1"])
+    templates = extract.add_mutually_exclusive_group()
+    templates.add_argument("--invoice-template", choices=["synthetic-distributor-v1"])
+    templates.add_argument(
+        "--invoice-profile", type=Path, help="Private version 1 literal-label profile"
+    )
     extract.add_argument("--delimiter", choices=[",", ";", "\t"], default=",")
 
     image = commands.add_parser("image")
@@ -295,22 +308,48 @@ def doctor():
 
 def document_action(args):
     extension = args.file.suffix.lower()
-    if extension != ".pdf" and (args.ocr or args.invoice_template):
+    if extension != ".pdf" and (
+        args.ocr
+        or args.compare_ocr_page
+        or args.invoice_template
+        or args.invoice_profile
+    ):
         raise InvalidInput("PDF OCR and invoice templates apply only to PDF inputs.")
     data = read_file(args.file)
     match extension:
         case ".pdf":
-            extracted = extract_pdf(data, args.pages, args.ocr, args.language)
-            if args.invoice_template:
+            extracted = extract_pdf(
+                data, args.pages, args.ocr, args.language, args.compare_ocr_page
+            )
+            profile_data = (
+                read_file(args.invoice_profile, limit=16 * 1024)
+                if args.invoice_profile
+                else None
+            )
+            profile = (
+                validate_invoice_profile(json.loads(profile_data))
+                if profile_data is not None
+                else None
+            )
+            if args.invoice_template or profile:
+                template_name = (
+                    profile["template"] if profile else args.invoice_template
+                )
                 if extracted["truncated"] or any(
                     page["truncated"] for page in extracted["pages"]
                 ):
                     extracted["invoice"] = {
                         "status": "incomplete",
-                        "template": args.invoice_template,
+                        "template": template_name,
                     }
                 else:
-                    extracted["invoice"] = synthetic_invoice(extracted["pages"])
+                    extracted["invoice"] = (
+                        extract_invoice_candidate(extracted["pages"], profile)
+                        if profile
+                        else extract_invoice_candidate(extracted["pages"])
+                    )
+                if profile_data is not None:
+                    extracted["invoice"]["profileSource"] = receipt(profile_data)
         case ".csv":
             extracted = extract_csv(data, args.delimiter)
         case ".xlsx":
