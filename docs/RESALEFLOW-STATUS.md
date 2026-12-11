@@ -46,6 +46,12 @@ Planning baseline `6a22d7658887b8fd9c238123306e8783eac5da877d9729be2fca30c36d180
 
 The stacked operations branch adds SearXNG search, public HTTPS product collection, authorized CLI stock-image retrieval, native/OCR comparison on selected PDF pages, private invoice profiles and standalone Toolbox Compose targets. It also includes isolated Chromium capture, original PDF and stock review, revisioned intake regrouping, and restartable saves for reviewed image batches. Use the [implementation ledger and examples](RESALEFLOW-OPERATIONS-MATURITY.md) for verified scope and remaining work. Listing-package v1 and the companion receipt branch retain their existing roles.
 
+## Current verification and manual
+
+- The local root check passed 470 tests with six fixture-dependent skips and a production build. The production Node application passed all 30 Chromium cases with the optional worker enabled in the browser fixture. A separate restart rehearsal queued two saves before starting the worker and verified both reviewed derivative digests after completion.
+- The current OpenAPI response schemas were checked against Scalar validation and include the regrouping revision, preserved upload label and write receipt. The local Chromium capture passed both fixture cases with the network-disabled container. A separate public example capture succeeded.
+- The [user manual](../manual/index.md) includes the first-day walkthrough, screenshots, sample files, reference architecture, troubleshooting and an [API and CLI guide](../manual/reference/api.md). Maintainers can use the [locked static build instructions](../manual/build/README.md). Open the [LAN manual](http://192.168.1.227:3137), [workbench](http://192.168.1.227:3130) or [synthetic sign-in inbox](http://192.168.1.227:3135). Queueing bulk image saves requires the optional configured worker.
+
 ## Acceptance coverage
 
 | Scenario | Verified path | Remaining coverage |

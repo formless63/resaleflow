@@ -1,0 +1,43 @@
+site_name: ResaleFlow Manual
+site_description: Operator guide and API reference for ResaleFlow
+repo_url: https://github.com/formless63/resaleflow
+repo_name: formless63/resaleflow
+edit_uri: ""
+docs_dir: manual
+site_dir: .resaleflow/manual-site
+exclude_docs: |
+  build/
+theme:
+  name: mkdocs
+  highlightjs: false
+  navigation_depth: 2
+extra_css:
+  - styles/manual.css
+plugins:
+  - search
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - toc:
+      permalink: true
+validation:
+  nav:
+    omitted_files: warn
+    not_found: warn
+  links:
+    not_found: warn
+    anchors: warn
+nav:
+  - Home: index.md
+  - First day: first-day.md
+  - Operator guide:
+      - Intake and documents: intake.md
+      - Image studio and stock: studio.md
+      - Research and pricing: research.md
+      - Proposals and export: proposals.md
+      - Agent handoffs: agent.md
+  - Reference:
+      - API and CLI: reference/api.md
+      - How it works: how-it-works.md
+      - Troubleshooting: troubleshooting.md

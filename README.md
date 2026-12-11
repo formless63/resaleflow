@@ -2,6 +2,8 @@
 
 ResaleFlow is a private workbench for turning merchandise photos, invoices and other source material into evidence-backed listing proposals. Operators review results in the browser. An external coding agent uses the CLI and machine API to work with the same records. Loxep owns authoritative inventory and publication. ResaleFlow can prepare portable packages for use on its own.
 
+- [Operator manual and first-day walkthrough](manual/index.md)
+- [Machine API and CLI reference](manual/reference/api.md)
 - [Run the workbench locally or self-host](docs/RESALEFLOW-DEPLOYMENT.md)
 - [Effective product requirements and planning baseline](docs/RESALEFLOW-SPEC.md)
 - [Implementation status and verification ledger](docs/RESALEFLOW-STATUS.md)
@@ -11,6 +13,10 @@ ResaleFlow is a private workbench for turning merchandise photos, invoices and o
 - [Loxep receiver contract](docs/RESALEFLOW-LOXEP.md)
 
 The full TanStack starter capabilities are retained with their existing contracts, development fixtures and migration history. The catalog below describes reusable infrastructure. The implementation ledger tracks the product workflows.
+
+## Build the operator manual
+
+The [maintainer instructions](manual/build/README.md) cover the locked MkDocs build and local preview. Open the [LAN manual](http://192.168.1.227:3137) from the same network as the workbench.
 
 ## Base stack
 
